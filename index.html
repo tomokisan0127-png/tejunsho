@@ -1563,7 +1563,6 @@ body.kzOn #gdTip,body.kzOn #gdRing{display:none!important}
     <button id="dlResTxt">② 文字ファイルとして「共有」→「"ファイル"に保存」</button>
     <button id="dlResDl">③ ダウンロードで保存（「ファイル」→ダウンロード に入ります）</button>
     <button id="dlResTab">④ 新しいタブで開く → 共有ボタン →「"ファイル"に保存」</button>
-    <button id="dlResReload" hidden>🔄 押しても保存が始まらない時：アプリを読み込み直して保存</button>
   </div>
   <p class="hint" style="margin-top:10px">保存できたら、このファイルを「手順書を開く」で読み込めます。どれもだめな時は、下の「くわしい情報」を作った人に伝えてください。</p>
   <p class="hint" id="dlResErr" style="font-size:12px;word-break:break-all"></p>
@@ -1744,7 +1743,8 @@ const DB = {
   async reopen(){ try{ this.db&&this.db.close(); }catch(_){} this.db=null; await DBT(this.open(),6000); },
   async run(fn,ms){
     try{ if(!this.db) await DBT(this.open(),6000); return await DBT(fn(),ms); }
-    catch(e){ console.warn("DB retry",e); await this.reopen(); return await DBT(fn(),ms); } },
+    catch(e){ if(e&&(e.name==="QuotaExceededError"||/quota/i.test(e.message||""))) throw e;      // 容量不足は、つなぎ直しても同じなのですぐ知らせる
+      console.warn("DB retry",e); await this.reopen(); return await DBT(fn(),ms); } },
   get(k){ return this.run(()=>new Promise((ok,ng)=>{ const t=this.db.transaction("kv").objectStore("kv").get(k); t.onsuccess=()=>ok(t.result); t.onerror=()=>ng(t.error);}),15000); },
   set(k,v){ return this.run(()=>new Promise((ok,ng)=>{ const tx=this.db.transaction("kv","readwrite"); tx.objectStore("kv").put(v,k); tx.oncomplete=()=>ok(); tx.onerror=()=>ng(tx.error); tx.onabort=()=>ng(tx.error||new Error("abort"));}),30000); },
   setMany(list){ if(!list.length) return Promise.resolve(); return this.run(()=>new Promise((ok,ng)=>{ const tx=this.db.transaction("kv","readwrite"), os=tx.objectStore("kv"); list.forEach(([k,v])=>os.put(v,k)); tx.oncomplete=()=>ok(); tx.onerror=()=>ng(tx.error); tx.onabort=()=>ng(tx.error||new Error("abort"));}),60000); },
@@ -1768,16 +1768,25 @@ async function packJSON(obj){
   if(pend.length) await DB.setMany(pend);      // 写真を先に保存してから、手順書（小さい）を保存
   return txt;
 }
+/* 写真が見つからなかった数（直前の unpackJSON）。0でなければ、欠けたまま保存しないように知らせる */
+let _unpackMiss=0;
 async function unpackJSON(raw){
+  _unpackMiss=0;
   if(!raw) return null; const refs=new Set();
   const o=JSON.parse(raw,(k,v)=>{ if(typeof v==="string"&&v.startsWith("@img:")) refs.add(v.slice(1)); return v; });
   if(!refs.size) return o;
   const map=new Map(); await Promise.all([...refs].map(async k=>{ try{ const d=await DB.get(k); if(d){ map.set(k,d); _imgKey.set(d,k); } }catch(_){} }));
   const walk=x=>{ if(Array.isArray(x)) x.forEach((y,i)=>{ if(typeof y==="string"&&y.startsWith("@img:")) x[i]=map.get(y.slice(1))||""; else if(y&&typeof y==="object") walk(y); });
     else if(x&&typeof x==="object") for(const k in x){ const y=x[k]; if(typeof y==="string"&&y.startsWith("@img:")) x[k]=map.get(y.slice(1))||""; else if(y&&typeof y==="object") walk(y); } };
+  _unpackMiss=[...refs].filter(k=>!map.has(k)).length;
   walk(o); return o;
 }
 async function readDoc(id){ return unpackJSON(await DB.get("doc:"+id)); }
+/* 開いた手順書の写真が欠けていたら：知らせて、自動保存を止める（欠けたまま上書きして、元に戻せなくなるのを防ぐ） */
+let _saveBlocked=null;
+function checkMissing(id){ const n=_unpackMiss; if(!n) return;
+  if(confirm(`⚠ この手順書の写真が ${n} 枚見つかりませんでした（端末の保存場所から消えています）。\n\nOK：このまま使う（写真が無いまま保存されます）\nキャンセル：自動保存を止めておく（.json のバックアップから開き直すため）`)) return;
+  _saveBlocked=id; $("#saveState").textContent="⚠ 写真が欠けているため自動保存を止めています"; }
 /* 使われなくなった写真を片付ける（起動してしばらくしてから） */
 async function imgGC(){
   try{ const keys=await DB.keys("img:"); if(!keys.length) return; const used=new Set();
@@ -1797,8 +1806,9 @@ async function docSummary(){
   return {id:docId,name:S.meta.name||"",model:S.meta.model||"",updated:Date.now(),steps:S.steps.filter(x=>x.title||x.body||(x.photos&&x.photos.length)).length,photo};
 }
 const _thumbs=new Map();
+let _dirty=false;
 function persist(){
-  clearTimeout(saveTimer);
+  clearTimeout(saveTimer); _dirty=true;
   $("#saveState").textContent="保存中…"; showDocName();
   saveTimer=setTimeout(saveNow,600);
 }
@@ -1819,26 +1829,36 @@ function imgKeyPrune(){
   for(const k of [..._imgKey.keys()]) if(!live.has(k)) _imgKey.delete(k);
 }
 async function saveNow1(){
+  const warn=()=>{ $("#saveState").textContent="⚠ 自動保存できません（.json に保存してください）"; };
   try{
     if(!DB.db) await DB.open().catch(()=>{});
-    if(!DB.db) return;
+    if(!DB.db) return warn();
     if(!docId) docId=uid();
-    await DB.set("doc:"+docId,await packJSON(S));
+    if(_saveBlocked&&_saveBlocked===docId){ $("#saveState").textContent="⚠ 写真が欠けているため自動保存を止めています"; return; }
+    _dirty=false;
+    const body=await packJSON(S);      // 写真はここで先に保存される
     const sm=await docSummary(), idx=await getIndex(), i=idx.findIndex(x=>x.id===docId);
     if(i>=0){ if(!sm.photo) sm.photo=idx[i].photo; idx[i]=sm; } else idx.push(sm);
-    await DB.set("docIndex",JSON.stringify(idx)); await DB.set("curDoc",docId);
+    await DB.setMany([["doc:"+docId,body],["docIndex",JSON.stringify(idx)],["curDoc",docId]]);      // 中身・一覧・今の手順書を1回でまとめて書く（途中で落ちても一覧から消えない）
     $("#saveState").textContent="自動保存済み "+hm(new Date()); imgKeyPrune();
-  }catch(e){ $("#saveState").textContent="⚠ 自動保存できません（.json に保存してください）"; }
+  }catch(e){ _dirty=true; warn(); }
 }
+/* アプリを閉じる・裏に回すときは、待たずにすぐ保存する（0.6秒待つ間に閉じられると最後の変更が消える） */
+function flushSaves(){ try{ if(_dirty||saveTimer) saveNow(); }catch(_){} try{ if(typeof kzFlush==="function") kzFlush(); }catch(_){} }
+addEventListener("pagehide",flushSaves);
+document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="hidden") flushSaves(); });
 function showDocName(){ const e=$("#docName"); if(e) e.textContent=[S.meta.name||"（無題）",S.meta.model].filter(Boolean).join(" / "); }
 async function openDoc(id){
   await saveNow();
-  const d=await readDoc(id); if(!d) return alert("この手順書のデータが見つかりません");
+  let d; try{ d=await readDoc(id); }catch(e){ return alert("この手順書のデータが壊れていて開けません（"+e.message+"）"); }
+  if(!d||!Array.isArray(d.steps)) return alert("この手順書のデータが見つかりません");
+  const miss=_unpackMiss; _saveBlocked=null;
   docId=id; load(d); await DB.set("curDoc",id); showDocName(); $("#saveState").textContent="開きました";
+  _unpackMiss=miss; checkMissing(id);
 }
 async function newDoc(d,name){
   await saveNow();
-  docId=uid(); load(d||blankState()); if(name!=null){ S.meta.name=name; bindMeta(); }
+  _saveBlocked=null; docId=uid(); load(d||blankState()); if(name!=null){ S.meta.name=name; bindMeta(); }
   await saveNow(); showDocName(); showTab("info");
 }
 async function renderDocs(){
@@ -3490,8 +3510,10 @@ function remapDoc(oldP,oldH,usedOld){
   const fix=t=>{ let r=String(t||""); const hold=[];
     PP.forEach(x=>{ if(r.includes(x.v)){ r=r.split(x.v).join(`\u0000${hold.length}\u0000`); hold.push(x.to); if(x.to!==x.v) changes++; } });
     return r.replace(/\u0000(\d+)\u0000/g,(m,i)=>hold[+i]); };
+  const b4=S.steps.map(st=>stepSnap(st));      // 置き換える前の状態を「前の状態に戻す」に残す
   S.steps.forEach(st=>{ st.title=fix(st.title); st.body=fix(st.body); st.check=fix(st.check); if(st._genBody) st._genBody=fix(st._genBody);
     if(st.as&&st.as.parts) st.as.parts=st.as.parts.map(tk=>{ const r=res.find(x=>x.n&&x.o.b&&x.o.b===tk.b&&(!tk.pn||!x.o.pn||normPn(tk.pn)===normPn(x.o.pn))); return r?{b:r.n.b,pn:r.n.pn||"",label:partText(r.n),name:pName(r.n)||tk.name}:tk; }); });
+  S.steps.forEach((st,k)=>histPush(st,b4[k]));
   // 対象外の引き継ぎ
   const skip=new Set(S.meta.skipParts||[]); S.meta.skipParts=res.filter(r=>r.n&&skip.has(pKey(r.o))).map(r=>pKey(r.n));
   // 補材の変化
@@ -3922,7 +3944,9 @@ function fitOf(st,i,o){
   const n=perSheet(), k=i%n, [r1,r2]=blockRows(k,n);
   return fitSize(Object.assign({},st,o),i+1,r1,r2);
 }
+let _aiExpect=null;      // 依頼文に入れた工程の番号（返事の欠けを調べる）
 function aiPrompt(){
+  _aiExpect=S.steps.map((s,i)=>i+1);
   const style=$("#aiStyle").checked, ttl=$("#aiTitle").checked, chk=$("#aiCheck").checked;
   renderPreview();
   const fitOn=$("#aiFit").checked;
@@ -4116,7 +4140,7 @@ async function aiMakeImages(bal,list){
     <p class="hint">${canShare?"「送る」でAIアプリ（ChatGPT・Claudeなど）を選ぶと画像が添付されます。メッセージ欄に依頼文を貼り付けて送信してください。":"保存した画像を、AIの画面に添付（ドラッグ＆ドロップ）してください。"}</p>`;
   $$("[data-sh]",box).forEach(b=>b.onclick=async()=>{ try{ await navigator.share({files:B[+b.dataset.sh],title:"手順書の写真"}); b.textContent="✓ "+b.textContent.replace(/^📤 /,""); }
     catch(e){ if(e.name!=="AbortError") alert(`送れませんでした（${e.name}）。「画像を保存する」から保存して添付してください。`); } });
-  $("#aiSave").onclick=()=>aiFiles.forEach((f,j)=>setTimeout(()=>{ const a=document.createElement("a"); a.href=URL.createObjectURL(f); a.download=f.name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },180000); },j*400));
+  $("#aiSave").onclick=()=>saveFilesUI(aiFiles);
   $("#aiView").onclick=()=>{ const u=URL.createObjectURL(aiFiles[0]); window.open(u,"_blank"); };
 }
 /* ---- 写真から説明文を作ってもらう ---- */
@@ -4150,6 +4174,7 @@ function genWhy(st){
 }
 function genTargets(all){ return S.steps.map((s,i)=>({s,i,why:genWhy(s)})).filter(x=>x.why||(all&&x.s.photos&&x.s.photos.length&&String(x.s.body||"").trim())); }
 function aiGenPrompt(L){
+  _aiExpect=L.map(x=>x.i+1);
   const HZD=hzMaster(), P=(S.meta.parts||[]), H=(S.meta.hozai||[]);
   const parts=P.filter(p=>!isFastener(p.name)).slice(0,150).map(p=>({書き方:partText(p),品名:p.jp||p.name||"",風船:p.b||""}));
   const hz=[...new Set([...H.map(h=>h.name),...P.filter(p=>isFastener(p.name)).map(p=>p.name)].filter(Boolean))].slice(0,60);
@@ -4291,10 +4316,13 @@ function balShapes(W,H,items){
 function balGroups(){
   const G=new Map();
   const grp=it=>{ const st=S.steps[(+it.no||0)-1]; if(!st) return null; const ph=st.photos[(+it.photo||1)-1]; if(!ph) return null;
-    const k=st.id+"|"+ph.id; if(!G.has(k)) G.set(k,{k,st,i:+it.no-1,j:(+it.photo||1)-1,ph,items:[],marks:[]}); return G.get(k); };
-  (BAL.balloons||[]).forEach(it=>{ const g=grp(it); if(g&&it.b!=null&&it.x!=null&&it.y!=null) g.items.push(it); });
+    const k=st.id+"|"+ph.id; if(!G.has(k)) G.set(k,{k,st,i:+it.no-1,j:(+it.photo||1)-1,ph,items:[],marks:[],bad:[]}); return G.get(k); };
+  const nb=v=>String(v==null?"":v).replace(/[【】\s]/g,"").replace(/^0+(?=\d)/,"");      // 052 と 52 は同じ
+  (BAL.balloons||[]).forEach(it=>{ const g=grp(it); if(!g||it.b==null||!isFinite(parseFloat(it.x))||!isFinite(parseFloat(it.y))) return;
+    const p=balParts(g.st).find(q=>nb(q.b)===nb(it.b));      // その工程の部品にある番号だけ付ける
+    if(p) g.items.push(Object.assign({},it,{b:p.b})); else g.bad.push(it); });
   (Array.isArray(BAL.marks)?BAL.marks:[]).forEach(it=>{ const m=mkNorm(it); if(!m) return; const g=grp(it); if(g) g.marks.push(m); });
-  return [...G.values()].filter(g=>g.items.length||g.marks.length);
+  return [...G.values()].filter(g=>g.items.length||g.marks.length||g.bad.length);
 }
 /* 1枚の写真に付ける図形：図示（下）＋風船＋図示の言葉（上）。図示を外した写真は風船だけ */
 function balShapesAll(W,H,g){ const b=balShapes(W,H,g.items).map(x=>{ delete x.conf; return x; });
@@ -4307,7 +4335,7 @@ async function balRender(){
   box.innerHTML=`<div class="aiTop"><b>AIが付けた風船${Gs.some(g=>g.marks.length)?"・図示":""}（写真${Gs.length}枚）</b><span style="flex:1"></span>
     <button class="primary sm" id="balAll">まだの写真に全部このまま付ける</button>${BAL.undo&&BAL.undo.length?`<button class="sm" id="balUndo">付けた風船を元に戻す</button>`:""}</div>
     <p class="hint">赤い丸の位置がずれていたら「✏️ 確かめて付ける」で、写真編集の中で指で動かして直せます。</p>
-    <div class="balList">${Gs.map((g,k)=>`<div class="balCard${g.ph._balDone?" done":""}"><div class="balH">工程${stepNo(g.i+1)}・写真${g.j+1}　${g.items.map(it=>`【${esc(it.b)}】${it.conf?`<small>${esc(it.conf)}</small>`:""}`).join(" ")}</div>
+    <div class="balList">${Gs.map((g,k)=>`<div class="balCard${g.ph._balDone?" done":""}"><div class="balH">工程${stepNo(g.i+1)}・写真${g.j+1}　${g.items.map(it=>`【${esc(it.b)}】${it.conf?`<small>${esc(it.conf)}</small>`:""}`).join(" ")}${g.bad.length?`<br><small style="color:#b3261e">⚠ この工程の部品に無い番号：${g.bad.map(it=>`【${esc(it.b)}】`).join("")}（付けません）</small>`:""}</div>
       ${g.marks.length&&!g.ph._balDone?`<label class="balMk"><input type="checkbox" data-bm="${k}"${BAL.noMk&&BAL.noMk.includes(g.k)?"":" checked"}> 図示も付ける：${g.marks.map(m=>m.type==="note"?`「${esc(m.t)}」`:MK_NAME[m.type]).join("・")}</label>`:""}
       <canvas data-bc="${k}"></canvas>${g.ph._balDone?`<div class="balDone">✓ 付けました</div>`:`<div class="balBtns"><button data-be="${k}">✏️ 確かめて付ける</button><button class="primary" data-ba="${k}">✓ このまま付ける</button></div>`}</div>`).join("")}</div>
     ${cm.length?`<div class="balCm"><b>AIからのコメント</b>${cm.map(c=>`<div>${c.no?`工程${stepNo(+c.no)}：`:""}${esc(c.text||"")}</div>`).join("")}</div>`:""}`;
@@ -4352,7 +4380,10 @@ function lineDiff(a,b){
   return h.join("<br>");
 }
 /* 数字・風船番号・補材が消えていないか */
-function keyTokens(s){ return (String(s||"").match(/風船\s*\d+|【\d+】|[A-Za-z]{1,4}\s*M\d+\s*[xX×]\s*\d+|M\d+|φ\s*\d+|\d+(?:\.\d+)?\s*(?:本|個|mm|N・m|Nm|kgf)/g)||[]).map(x=>x.replace(/\s+/g,"")); }
+/* 文章の中の「変わってはいけない数字・番号」（AIの直しで消えたら知らせる） */
+function keyTokens(s){ const t=String(s||"").replace(/[０-９Ａ-Ｚａ-ｚ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/[－‐−]/g,"-");
+  return (t.match(/風船\s*\d+|【\d+】|[A-Za-z][A-Za-z0-9]{1,3}-\d{3,5}-\d{2,3}|[A-Za-z]{1,4}\s*M\d+\s*[xX×]\s*\d+|M\d+|φ\s*\d+|\d+(?:\.\d+)?\s*(?:本|個|mm|cm|N・m|Nm|N·m|kgf|回|か所|カ所|ヶ所|箇所|枚|台|周|山|段|列|組|セット|°|度|%|％)/g)||[])
+    .map(x=>x.replace(/\s+/g,"").replace(/(カ所|ヶ所|箇所)$/,"か所").replace(/度$/,"°").replace(/％$/,"%").replace(/N·m$/,"N・m")); }
 let AI=null, aiUndo=null;
 $("#bAiRead").onclick=()=>{
   let d; try{ d=parseAi($("#aiIn").value); }catch(e){ return alert("読み込めませんでした："+e.message+"\nAIの返事を最初から最後まで全部コピーして貼り付けてください。"); }
@@ -4385,6 +4416,9 @@ function renderAiReview(){
   let h=`<div class="aiTop"><b>AIの提案</b><span class="hint" style="margin:0">採用する工程にチェック → 「反映」</span><span style="flex:1"></span>
     <button class="sm" id="aiAll">全部選ぶ</button><button class="sm" id="aiNone">全部外す</button><button class="primary sm" id="aiApply">チェックした工程を反映</button></div>`;
   let changed=0;
+  { const got=new Set(AI.steps.map(x=>+x.no)), exp=(_aiExpect||S.steps.map((s,i)=>i+1)).filter(n=>n<=S.steps.length);
+    const miss=exp.filter(n=>!got.has(n)), extra=[...got].filter(n=>!(n>=1&&n<=S.steps.length)), dup=AI.steps.length-got.size;
+    if(miss.length||extra.length||dup>0) h+=`<p class="aiWarn" style="background:#fff4e5;border:1px solid #f0c27a;border-radius:8px;padding:8px 10px;margin:6px 0;font-size:13px">⚠ ${miss.length?`工程 ${miss.slice(0,15).map(stepNo).join("・")}${miss.length>15?" ほか":""} の返事がありません（${exp.length}工程のうち${miss.length}工程）。AIの返事が途中で切れたかもしれません。続きを頼むか、分けて頼んでください。`:""}${extra.length?`<br>手順書に無い工程番号（${extra.join("・")}）の返事は使いません。`:""}${dup>0?`<br>同じ工程の返事が重なっています（最初の1つを使います）。`:""}</p>`; }
   S.steps.forEach((st,i)=>{
     const r=AI.steps.find(x=>+x.no===i+1); if(!r&&!cm[i+1]) return;
     const nt=r?String(r.title??st.title):st.title, nb=r?String(r.body??st.body):st.body, nc=r?String(r.check??st.check):st.check;
@@ -4496,11 +4530,11 @@ document.addEventListener("visibilitychange",()=>{ if(document.hidden&&SC.stream
 async function tagSafe(box,fn){ try{ await fn(); }catch(e){ const m=$(box); if(m){ m.className="msg ng"; m.style.color=""; m.textContent="読み取りの途中でエラーが出ました："+(e&&e.message||e)+"　もう一度読むか、部品を一覧から選んでください。"; } } }
 /* 出庫現品札のQR：先頭が「英字1文字＋8桁」（Z12345678・B87654321 など。英字は札によって違う）、そのすぐ後ろが品番
    例 Z12345678A001234501 → A00-12345-01、B87654321C001234502 → C00-12345-02 */
-function tagQrPn(text){ const m=String(text||"").toUpperCase().match(/[A-Z]\d{8}([A-Z]\d{2})(\d{5})(\d{2})/); return m?`${m[1]}-${m[2]}-${m[3]}`:""; }
+function tagQrPn(text){ const t=String(text||"").toUpperCase(), m=t.match(/^\s*[A-Z]\d{8}([A-Z]\d{2})(\d{5})(\d{2})/)||t.match(/[A-Z]\d{8}([A-Z]\d{2})(\d{5})(\d{2})/); return m?`${m[1]}-${m[2]}-${m[3]}`:""; }      // まず先頭で探す
 function matchTag(text){
   const N=normPn(text); if(!N) return {hits:[],codes:[]};
   const qp=tagQrPn(text);
-  if(qp){ const k=normPn(qp); return {hits:(S.meta.parts||[]).filter(p=>normPn(p.pn)===k), codes:[k]}; }
+  if(qp){ const k=normPn(qp), hit=(S.meta.parts||[]).filter(p=>normPn(p.pn)===k); if(hit.length) return {hits:hit,codes:[k]}; }      // 見つからなければ下の探し方も試す
   const hits=(S.meta.parts||[]).filter(p=>{ const k=normPn(p.pn); return k.length>=6 && N.includes(k); });
   const codes=[...new Set((String(text).toUpperCase().match(/[A-Z][A-Z0-9]{1,2}-?\d{4,5}-?\d{2,3}|[A-Z]{1,2}\d{8,9}/g)||[]).map(normPn))];
   return {hits,codes};
@@ -5604,7 +5638,7 @@ const inLine=()=>/\bLine\//i.test(navigator.userAgent);
    （ホーム画面から起動したアプリだと確認も出ない → アプリを開き直すまで保存できない）。
    → そういう時は「端末に保存する」ボタンを出して、押してもらった瞬間にダウンロードする */
 let _dlN=0;
-const APP_VER="fab23cfa", verTxt=()=>APP_VER.startsWith("__")?"開発版":"版 "+APP_VER;
+const APP_VER="b93bfec9", verTxt=()=>APP_VER.startsWith("__")?"開発版":"版 "+APP_VER;
 const isAndroid=()=>/Android/i.test(navigator.userAgent);
 function download(blob,name){
   const late=Date.now()-_lastTap>2500;
@@ -5620,18 +5654,21 @@ function download(blob,name){
 }
 function dlReady(blob,name){
   dlRescue(blob,name,null,true);
-  $("#dlResMsg").innerHTML="ファイルができました。<b>「端末に保存する」</b>を押してください。";
+  $("#dlResMsg").innerHTML="ファイルができました。<b>「端末に保存する」</b>を押すと、新しい画面が開いて保存します（保存できたらその画面を閉じてください）。";
   const d=$("#dlResDl"), s=$("#dlResShare"); d.textContent="📥 端末に保存する（ダウンロード）"; d.className="primary";
   s.textContent="📤 共有で送る（LINE・メールなど）"; s.className=""; $("#dlResTxt").hidden=true; $("#dlResTab").hidden=true;
   d.parentNode.insertBefore(d,d.parentNode.firstChild);
-  d.onclick=()=>{ dlA(blob,name); try{ uiToast("📥 保存を始めました（画面の下や通知に出ます）"); }catch(_){} };
-  /* それでも始まらない時（ブラウザがこのアプリのダウンロードを止めたまま）：ファイルをとっておいて読み込み直す → 読み込み直した直後の1回目は必ず保存できる */
-  const rl=$("#dlResReload"); rl.hidden=false;
-  rl.onclick=async()=>{ rl.disabled=true; rl.textContent="読み込み直しています…"; try{ await DB.set("pendingDl",{name,blob,t:Date.now()}); }catch(e){ rl.disabled=false; return alert("とっておけませんでした："+e.message); } location.reload(); };
+  /* Chromeは、このアプリの画面で一度ダウンロードすると、2回目からは（押しても・読み込み直しても）止めたままになる。
+     アプリを閉じると直る＝画面ごとの制限 → 新しい画面を開いて、そこで保存する（新しい画面の1回目なので止められない） */
+  d.onclick=async()=>{ const w=window.open("","_blank");
+    try{ await DB.set("pendingDl",{name,blob,t:Date.now()}); }catch(e){ try{ w&&w.close(); }catch(_){} return alert("保存の準備ができませんでした："+e.message); }
+    const url=location.href.split("#")[0]+"#dl";
+    if(w) w.location.href=url; else { await saveNow(); try{ if(typeof kzFlush==="function") await kzFlush(); }catch(_){} location.href=url; }
+    $("#dlRes").classList.remove("show"); };
   $("#dlResErr").textContent=verTxt();
 }
 function dlRescue(blob,name,err,ready){
-  { const B=$(".dlResBtns"), d=$("#dlResDl"); B.append($("#dlResShare"),$("#dlResTxt"),d,$("#dlResTab"),$("#dlResReload")); $("#dlResShare").className="primary"; d.className=""; $("#dlResReload").hidden=true; $("#dlResReload").disabled=false; $("#dlResReload").textContent="🔄 押しても保存が始まらない時：アプリを読み込み直して保存";      // dlReady で変えた分を元に戻す
+  { const B=$(".dlResBtns"), d=$("#dlResDl"); B.append($("#dlResShare"),$("#dlResTxt"),d,$("#dlResTab")); $("#dlResShare").className="primary"; d.className="";      // dlReady で変えた分を元に戻す
     d.textContent="③ ダウンロードで保存（「ファイル」→ダウンロード に入ります）"; $("#dlResTab").hidden=false; }
   const m=$("#dlRes"), mb=(blob.size/1048576).toFixed(1), ios=(navigator.userAgent.match(/OS (\d+)_(\d+)/)||[]).slice(1).join(".");
   $("#dlResMsg").innerHTML=ready?"ファイルの準備ができました。<b>①</b>を押して、LINE・メールなどを選んでください。":"この端末では、そのままでは保存できませんでした。<b>上から順に</b>試してください。";
@@ -5650,6 +5687,13 @@ function dlRescue(blob,name,err,ready){
 }
 /* ダウンロード用のリンクはすぐ消さない：Androidで同じ名前のファイルがあると「もう一度ダウンロードしますか？」と聞かれ、
    返事をする前にリンクを消すと保存に失敗する（開いた手順書をそのまま保存した時など） */
+/* 複数のファイルを保存：1枚ずつ押してもらう（続けて自動で保存すると、2枚目からブラウザに止められる） */
+function saveFilesUI(files){ if(!files||!files.length) return; if(files.length===1) return download(files[0],files[0].name);
+  let m=document.getElementById("multiDl"); if(!m){ m=document.createElement("div"); m.id="multiDl"; m.className="modal"; document.body.appendChild(m); }
+  m.innerHTML=`<div class="box" style="max-width:460px"><h2 style="margin:0 0 6px;font-size:17px;display:flex;align-items:center;gap:8px">💾 画像を保存<span style="flex:1"></span><button class="sm" id="mdClose">閉じる</button></h2>
+    <p class="hint" style="margin:4px 0 10px">1枚ずつ押して保存してください。</p><div class="dlResBtns">${files.map((f,i)=>`<button data-md="${i}">💾 ${esc(f.name)}</button>`).join("")}</div></div>`;
+  m.classList.add("show"); m.querySelector("#mdClose").onclick=()=>m.classList.remove("show");
+  m.querySelectorAll("[data-md]").forEach(b=>b.onclick=()=>{ b.textContent="✓ "+b.textContent.replace(/^💾 /,""); m.classList.remove("show"); download(files[+b.dataset.md],files[+b.dataset.md].name); setTimeout(()=>{ if(!$("#dlRes").classList.contains("show")) m.classList.add("show"); },400); }); }
 function dlA(blob,name){ const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},180000); }
 $("#bXlsx").onclick=exportXlsx;
 $("#bXlsx3").onclick=exportXlsx;
@@ -5717,7 +5761,8 @@ $("#fOpen").onchange=async e=>{
 async function importText(t){
   const j=JSON.parse(String(t||"").trim()); if(j&&j.app==="kaizen-sheet") return kzImport(j);
   const list=Array.isArray(j.docs)?j.docs:[j.data||j];
-  const ok=list.filter(d=>d&&d.meta&&d.steps); if(!ok.length) throw new Error("形式が違います");
+  const good=d=>d&&typeof d.meta==="object"&&Array.isArray(d.steps)&&d.steps.every(s=>s&&typeof s==="object"&&(!s.photos||Array.isArray(s.photos)));      // 開く前に形を確かめる（壊れたデータで開きかけにならないように）
+  const ok=list.filter(good); if(!ok.length) throw new Error("形式が違います（手順書のデータではないか、壊れています）");
   for(const d of ok) await newDoc(d);
   alert(ok.length>1?`${ok.length}件の手順書を取り込みました。\n（「手順書を切り替える」から選べます）`:`「${ok[0].meta.name||"（無題）"}」を新しい手順書として取り込みました。`);
   if(!$("#fm").hidden) try{ fmStartInfo(); }catch(_){}
@@ -5758,21 +5803,27 @@ function sample(){
 /* ================= 起動 ================= */
 window.addEventListener("resize",schedulePreview);
 (async()=>{
+  /* 保存用の新しい画面（#dl）：とっておいたファイルを保存するだけ */
+  if(location.hash==="#dl"){
+    const box=t=>{ let el=document.getElementById("dlOnly"); if(!el){ el=document.createElement("div"); el.id="dlOnly"; el.style.cssText="position:fixed;inset:0;z-index:2147483600;background:#fff;overflow:auto"; document.body.appendChild(el); }
+      el.innerHTML=`<div style="padding:48px 22px;font:16px/1.8 sans-serif;text-align:center;color:#223">${t}<br><br><button style="font-size:16px;padding:10px 22px" onclick="window.close()">この画面を閉じる</button></div>`; };
+    try{ await DB.open(); const pd=await DB.get("pendingDl");
+      if(pd&&pd.blob){ box(`📥 「${esc(pd.name)}」を保存しました。<br><small>画面の下や通知に「ダウンロード」が出ます。</small><br>保存できたら、この画面を閉じてアプリに戻ってください。`); dlA(pd.blob,pd.name); }      // 控えはここでは消さない（始まらなかった時にもう一度開けるように）
+      else box("保存するファイルが見つかりませんでした。<br>アプリに戻って、もう一度出力してください。");
+    }catch(e){ box("保存できませんでした："+esc(e.message)); }
+    return; }
   try{
     await DB.open(); await loadLib(); await loadTorque();
+    try{ const pd=await DB.get("pendingDl"); if(pd&&Date.now()-pd.t>30*60000) await DB.del("pendingDl"); }catch(_){}      // 保存用にとっておいた古いファイルを片付け
     let idx=await getIndex();
     if(!idx.length){ const old=await DB.get("state");                 // 前のバージョン（1つだけ保存）からの移行
       if(old){ docId=uid(); load(JSON.parse(old)); await saveNow(); $("#saveState").textContent="前回の続きから"; return; } }
     const cur=await DB.get("curDoc"); idx=await getIndex();
     const id=idx.some(x=>x.id===cur)?cur:(idx.sort((a,b)=>b.updated-a.updated)[0]||{}).id;
-    if(id){ const d=await readDoc(id); if(d){ docId=id; load(d); showDocName(); setTimeout(imgGC,8000); $("#saveState").textContent="前回の続きから"; return; } }
+    if(id){ const d=await readDoc(id); if(d){ const miss=_unpackMiss; docId=id; load(d); showDocName(); $("#saveState").textContent="前回の続きから"; _unpackMiss=miss; checkMissing(id); if(!_saveBlocked) setTimeout(imgGC,8000); return; } }
   }catch(e){ console.error(e); }
   docId=uid(); load(blankState()); showDocName();
 })();
-/* 読み込み直して保存：とっておいたファイルを出す（読み込み直した直後なので保存できる） */
-setTimeout(async()=>{ try{ if(!DB.db) await DB.open(); const pd=await DB.get("pendingDl"); if(!pd) return; await DB.del("pendingDl");
-  if(!pd.blob||Date.now()-pd.t>15*60000) return;
-  dlReady(pd.blob,pd.name); $("#dlResReload").hidden=true; $("#dlResMsg").innerHTML="読み込み直しました。<b>「端末に保存する」</b>を押してください。"; }catch(_){} },900);
 window.__app={get S(){return S;},get E(){return E;},balMemo,get docId(){return docId;},saveNow,openDoc,newDoc,getIndex,load,exportXlsx,sheetSpec,pages,renderPreview};
 /* =====================================================================
    改善シート・ワンポイントシート（手順書とは別の画面・別の保存場所）
@@ -5798,18 +5849,38 @@ function kzBlank(kind){
 const kzTitle=k=>k?(k.kind==="kaizen"?k.f.theme:k.f.sagyo)||"（無題）":"";
 /* ---------- 保存 ---------- */
 async function kzIndex(){ try{ return JSON.parse(await DB.get("kzIndex")||"[]"); }catch(_){ return []; } }
-function kzPersist(){ if(!KZ) return; KZ.updated=Date.now(); clearTimeout(kzTimer); kzTimer=setTimeout(kzSaveNow,500); }
-async function kzSaveNow(){ clearTimeout(kzTimer); if(!KZ) return; if(!DB.db) await DB.open().catch(()=>{}); if(!DB.db) return;
-  try{ await DB.set("kz:"+KZ.id,await packJSON(KZ));
-    const ph=(KZ.kind==="kaizen"?(KZ.after[0]||KZ.before[0]):KZ.photos[0]); let th="";
+let kzDirty=false;
+function kzPersist(){ if(!KZ) return; KZ.updated=Date.now(); kzDirty=true; clearTimeout(kzTimer); kzTimer=setTimeout(kzSaveNow,500); }
+function kzFlush(){ if(kzDirty||kzTimer) return kzSaveNow(); }
+/* 保存は1回ずつ。保存中にほかのシートへ移っても、その時のシートを最後まで保存する */
+let kzSaving=null, kzAgain=false;
+async function kzSaveNow(){ clearTimeout(kzTimer); kzTimer=null; if(!KZ) return;
+  if(kzSaving){ kzAgain=true; return kzSaving; }
+  kzSaving=(async()=>{ do{ kzAgain=false; await kzSave1(KZ); }while(kzAgain&&KZ); })();
+  try{ return await kzSaving; } finally{ kzSaving=null; } }
+/* 保存できない時は、画面の上に残る警告を出す（すぐ消える知らせだと気づけない） */
+function kzWarn(on){ let el=$("#kzWarn"); if(!on){ if(el) el.remove(); return; }
+  if(!el){ el=document.createElement("div"); el.id="kzWarn"; el.style.cssText="position:sticky;top:0;z-index:5;background:#fdecea;color:#b3261e;font-size:13px;padding:6px 10px;border-bottom:1px solid #f5c2c0"; $("#kz").prepend(el); }
+  el.textContent="⚠ 保存できていません（端末の空きが少ない可能性）。「💾 保存・送る」でファイルに保存してください。"; }
+async function kzSave1(K){ if(!K) return; if(!DB.db) await DB.open().catch(()=>{}); if(!DB.db){ kzWarn(true); return; }
+  if(K._blocked){ kzToast("⚠ 写真が欠けているため自動保存を止めています"); return; }
+  kzDirty=false;
+  try{ const body=await packJSON(K);
+    const ph=(K.kind==="kaizen"?(K.after[0]||K.before[0]):K.photos[0]); let th="";
     if(ph){ try{ const im=await loadImg(ph.data), c=document.createElement("canvas"), k=72/Math.max(im.naturalWidth,im.naturalHeight); c.width=Math.round(im.naturalWidth*k); c.height=Math.round(im.naturalHeight*k); c.getContext("2d").drawImage(im,0,0,c.width,c.height); th=c.toDataURL("image/jpeg",.7); cvFree(c); }catch(_){} }
-    const idx=await kzIndex(), sm={id:KZ.id,kind:KZ.kind,title:kzTitle(KZ),updated:KZ.updated,photo:th}, i=idx.findIndex(x=>x.id===KZ.id);
-    if(i>=0) idx[i]=sm; else idx.push(sm); await DB.set("kzIndex",JSON.stringify(idx));
-  }catch(e){ kzToast("⚠ 保存できませんでした"); } }
-async function kzOpenDoc(id){ await kzSaveNow(); const d=await unpackJSON(await DB.get("kz:"+id)); if(!d) return alert("データが見つかりません"); KZ=d; kzGo("edit"); }
+    const idx=await kzIndex(), sm={id:K.id,kind:K.kind,title:kzTitle(K),updated:K.updated,photo:th}, i=idx.findIndex(x=>x.id===K.id);
+    if(i>=0) idx[i]=sm; else idx.push(sm);
+    await DB.setMany([["kz:"+K.id,body],["kzIndex",JSON.stringify(idx)]]);      // 中身と一覧を1回でまとめて書く
+    kzWarn(false);
+  }catch(e){ kzDirty=true; kzWarn(true); kzToast("⚠ 保存できませんでした"); } }
+async function kzOpenDoc(id){ await kzSaveNow(); let d;
+  try{ d=await unpackJSON(await DB.get("kz:"+id)); }catch(e){ return alert("データが壊れていて開けません（"+e.message+"）"); }
+  if(!d) return alert("データが見つかりません");
+  if(_unpackMiss&&!confirm(`⚠ このシートの写真が ${_unpackMiss} 枚見つかりませんでした。\n\nOK：このまま使う（写真が無いまま保存されます）\nキャンセル：自動保存を止めておく`)) d._blocked=true;
+  KZ=d; kzGo("edit"); }
 /* ---------- 画面 ---------- */
 function kzOpen(){ try{ if(!$("#fm").hidden) fmKeepEditing(); }catch(_){} $("#kz").hidden=false; document.body.classList.add("kzOn"); kzGo(KZ?"edit":"list"); }
-function kzClose(){ kzSaveNow(); $("#kz").hidden=true; document.body.classList.remove("kzOn"); }
+async function kzClose(){ await kzSaveNow(); $("#kz").hidden=true; document.body.classList.remove("kzOn"); }
 function kzGo(scr){ kzScr=scr; kzPhSel=null; ({list:kzList,edit:kzEdit,ai:kzAiScr,view:kzView})[scr](); $("#kz").scrollTop=0; }
 async function kzList(){
   $("#kzTitle").textContent="改善シート・ワンポイントシート"; $("#kzBack").textContent="‹ 戻る"; $("#kzBar").hidden=true;
@@ -6202,7 +6273,7 @@ function kzAiScr(){
     const can=!!(navigator.canShare&&(()=>{ try{ return navigator.canShare({files:kzAiFiles}); }catch(_){ return false; } })());
     $("#kzImgs").innerHTML=`<p class="kzHint">✓ 写真の画像が${kzAiFiles.length}枚できました。</p><div class="kzPhOps">${can?`<button class="primary" id="kzShare">📤 画像をAIアプリに送る</button>`:""}<button id="kzSaveImg">💾 画像を保存する</button></div>`;
     if(can) $("#kzShare").onclick=async()=>{ try{ await navigator.share({files:kzAiFiles,title:"シートの写真"}); }catch(e){ if(e.name!=="AbortError") alert(`送れませんでした（${e.name}）。「画像を保存する」から保存して添付してください。`); } };
-    $("#kzSaveImg").onclick=()=>kzAiFiles.forEach((f,i)=>setTimeout(()=>dlA(f,f.name),i*400)); };
+    $("#kzSaveImg").onclick=()=>saveFilesUI(kzAiFiles); };
   $("#kzRead").onclick=()=>kzRead($("#kzAiIn").value);
   $("#kzPaste").onclick=async()=>{ let t=""; try{ t=await navigator.clipboard.readText(); }catch(_){}
     if(!t.trim()){ $("#kzAiIn").focus(); return alert("コピーした文字を読み取れませんでした。\n下の欄を長押しして「ペースト」で貼り付け、「結果を読み込む」を押してください。"); }
@@ -6253,10 +6324,11 @@ async function kzApply(){ const K=KZ, A=kzAI; if(!A) return; let n=0;
 function kzSaveJson(){ kzSaveNow(); const K=KZ; const txt=JSON.stringify({app:"kaizen-sheet",ver:1,doc:K});
   download(new Blob([txt],{type:"application/json"}),`${KZ_KIND[K.kind]}データ_${kzTitle(K)}.json`.replace(/[\\/:*?"<>|]/g,"_")); }
 async function kzImport(j){ const d=j.doc; if(!d||!KZ_KIND[d.kind]) throw new Error("形式が違います");
+  const arr=x=>Array.isArray(x); if(typeof d.f!=="object"||!d.f||(d.kind==="kaizen"?!(arr(d.before)&&arr(d.after)):!(arr(d.photos)&&arr(d.items)))) throw new Error("シートのデータが欠けています（壊れている可能性）");
   d.id=uid(); d.updated=Date.now(); await kzSaveNow(); KZ=d; await kzSaveNow();
   $("#kz").hidden=false; document.body.classList.add("kzOn"); kzGo("edit"); alert(`「${kzTitle(d)}」（${KZ_KIND[d.kind]}）を取り込みました。`); }
 /* ---------- 起動 ---------- */
-$("#kzBack").onclick=()=>{ if(kzScr==="list") return kzClose(); if(kzScr==="edit"){ kzSaveNow(); KZ=null; return kzGo("list"); } kzGo("edit"); };
+$("#kzBack").onclick=async()=>{ if(kzScr==="list") return kzClose(); if(kzScr==="edit"){ await kzSaveNow(); KZ=null; return kzGo("list"); } kzGo("edit"); };      // 保存し終わってから一覧へ
 $("#kzViewB").onclick=()=>kzGo("view");
 $("#kzPdfB").onclick=()=>busyRun("🖨 印刷用PDFを作っています…",()=>kzPdf().catch(e=>alert("PDFを作れませんでした："+e.message)));
 $("#kzXlsx").onclick=()=>busyRun("📄 Excelを作っています…",()=>kzExcel().catch(e=>alert("Excelを作れませんでした："+e.message)));
