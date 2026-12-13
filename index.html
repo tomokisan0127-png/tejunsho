@@ -430,6 +430,7 @@ details.sub>summary{font-size:13px;font-weight:normal;color:var(--sub)}
 
 #docs{z-index:150}
 #mix{z-index:160}
+#dExpM{z-index:170}.dSel{display:flex;align-items:center;gap:8px;margin-top:8px}.dSel label{display:flex;align-items:center;gap:6px;margin:0;font-size:14px;color:var(--ink)}.dSel input,.dCk{width:20px;height:20px;flex:none;margin:0}
 #rm{z-index:415}.rmOpt{display:flex!important;gap:6px;align-items:center;margin:0 0 6px!important;font-size:14px;color:var(--ink)}.rmOpt input{width:auto}
 .rmThumbs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.rmThumbs figure{margin:0;width:76px;text-align:center}.rmThumbs img{width:76px;height:58px;object-fit:cover;border:1px solid #d5dbe3;border-radius:4px;background:#fff}.rmThumbs figcaption{font-size:11px;color:var(--sub)}
 .rmRes{border-top:2px solid var(--accent);margin-top:10px;padding-top:8px}.rmRes h3{margin:0 0 4px;font-size:15px}
@@ -962,7 +963,7 @@ body.kzOn #gdTip,body.kzOn #gdRing{display:none!important}
   <button id="bField" title="スマホで現品札を読んで工程を作る">📱 現場モード</button>
   <button id="bPrint">🖨 印刷 / PDF</button>
   <button id="bXlsx" class="primary">📊 Excel出力</button>
-  <input type="file" id="fOpen" accept=".json,.txt,application/json,text/plain" hidden>
+  <input type="file" id="fOpen" accept=".json,.txt,.zip,application/json,text/plain,application/zip,application/x-zip-compressed" hidden>
 </header>
 <main>
 <section id="editor">
@@ -1539,9 +1540,18 @@ body.kzOn #gdTip,body.kzOn #gdRing{display:none!important}
 <div id="pcToast" hidden></div>
 <div id="docs" class="modal"><div class="box" style="max-width:760px">
   <h2 style="margin:0 0 4px;font-size:16px;display:flex;align-items:center;gap:8px">手順書の一覧 <span style="flex:1"></span><button class="sm primary" id="dNew">＋ 新しく作る</button><button class="sm" id="dClose">閉じる</button></h2>
-  <p class="hint" style="margin:0">このパソコン（ブラウザ）に保存されている手順書です。別のPCへ渡すときは「.json に保存」を使ってください。</p>
+  <p class="hint" style="margin:0">このパソコン（ブラウザ）に保存されている手順書です。左のチェックで選んで「まとめて保存」すると、ZIP 1つにして共有フォルダなどに置けます（開く側は「開く・取り込む → ファイルを開く」でZIPのまま取り込めます）。</p>
   <input id="dq" placeholder="作業名・機種名で絞り込み" style="margin-top:8px">
+  <div class="dSel"><label><input type="checkbox" id="dAll"> 全部選ぶ</label><span style="flex:1"></span><button class="sm primary" id="dExp" disabled>📦 選んだ手順書をまとめて保存</button></div>
   <table class="dl"><thead><tr><th>手順書</th><th>工程</th><th>更新</th><th></th></tr></thead><tbody id="dBody"></tbody></table>
+</div></div>
+<div id="dExpM" class="modal"><div class="box" style="max-width:520px">
+  <h2 class="ioH">📦 まとめて保存（<span id="dExpN"></span>件）<span style="flex:1"></span><button class="sm" id="dExpClose">閉じる</button></h2>
+  <div class="ioBtns">
+    <button class="ioBig primary" id="dExpZip"><b>🗜 ZIP 1つにまとめて保存（おすすめ）</b><small>中に1件ずつの .json が入っています。会社の共有フォルダに置けば、誰でも「開く・取り込む → ファイルを開く」でZIPのまま全部取り込めます（展開して1件だけ開くこともできます）</small></button>
+    <button class="ioBig" id="dExpEach"><b>📄 1件ずつのファイルで保存（.json）</b><small>手順書ごとに保存ボタンが並びます</small></button>
+  </div>
+  <p class="hint" id="dExpMB" style="margin:8px 0 0"></p>
 </div></div>
 <div id="ioSave" class="modal"><div class="box" style="max-width:520px">
   <h2 class="ioH">📤 保存・送る<span style="flex:1"></span><button class="sm" data-ioclose>閉じる</button></h2>
@@ -1555,7 +1565,7 @@ body.kzOn #gdTip,body.kzOn #gdRing{display:none!important}
 <div id="ioOpen" class="modal"><div class="box" style="max-width:520px">
   <h2 class="ioH">📥 開く・取り込む<span style="flex:1"></span><button class="sm" data-ioclose>閉じる</button></h2>
   <div class="ioBtns">
-    <button class="ioBig primary" id="bOpen"><b>📂 ファイルを開く（.json）</b><small>送られてきたファイル・保存したファイル。「送る用」のファイルもここから</small></button>
+    <button class="ioBig primary" id="bOpen"><b>📂 ファイルを開く（.json / .zip）</b><small>送られてきたファイル・保存したファイル。「送る用」のファイルや、まとめて保存したZIPもここから</small></button>
     <button class="ioBig" id="bRemake"><b>📄 昔の手順書（Excel・パワポ）から作り直す</b><small>今まで使っている手順書を読み込んで、AIに新しい様式で清書してもらいます</small></button>
     <button class="ioBig" id="fmPaste"><b>📋 コピーしたデータを貼り付ける</b><small>「全部の手順書を移す」でコピーしたものを、こちらで取り込む</small></button>
   </div>
@@ -1896,15 +1906,69 @@ async function newDoc(d,name){
   _saveBlocked=null; docId=uid(); load(d||blankState()); if(name!=null){ S.meta.name=name; bindMeta(); }
   await saveNow(); showDocName(); showTab("info");
 }
+/* ---- 手順書をまとめて保存（選んだ手順書を1件ずつの .json にして、ZIP 1つ／1件ずつ） ---- */
+const DSEL=new Set();
+function dSelUI(L){ const n=DSEL.size, b=$("#dExp"); b.disabled=!n; b.textContent=n?`📦 選んだ${n}件をまとめて保存`:"📦 選んだ手順書をまとめて保存";
+  $("#dAll").checked=!!L.length&&L.every(x=>DSEL.has(x.id)); }
+const CRC_T=(()=>{ const t=new Uint32Array(256); for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c=c&1?0xEDB88320^(c>>>1):c>>>1; t[n]=c>>>0; } return t; })();
+function crc32(u){ let c=0xFFFFFFFF; for(let i=0;i<u.length;i++) c=CRC_T[(c^u[i])&255]^(c>>>8); return (c^0xFFFFFFFF)>>>0; }
+/* 圧縮しないZIP（ファイル名はUTF-8：Windowsで開いても日本語が化けない）。中身はBlobのままつなぐのでメモリを食わない */
+async function zipBlob(files){
+  const parts=[], cd=[], enc=new TextEncoder(), d=new Date(); let off=0;
+  const tm=(d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1), dt=((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate();
+  for(const f of files){
+    const nm=enc.encode(f.name), size=f.size, crc=crc32(new Uint8Array(await f.arrayBuffer()));
+    if(off+size>0xFFFFFFF0) throw new Error("合計が大きすぎます（4GBまで）。選ぶ件数を減らしてください");
+    const h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true); h.setUint16(4,20,true); h.setUint16(6,0x800,true); h.setUint16(10,tm,true); h.setUint16(12,dt,true);
+    h.setUint32(14,crc,true); h.setUint32(18,size,true); h.setUint32(22,size,true); h.setUint16(26,nm.length,true);
+    parts.push(h.buffer,nm,f);
+    const c=new DataView(new ArrayBuffer(46));
+    c.setUint32(0,0x02014b50,true); c.setUint16(4,20,true); c.setUint16(6,20,true); c.setUint16(8,0x800,true); c.setUint16(12,tm,true); c.setUint16(14,dt,true);
+    c.setUint32(16,crc,true); c.setUint32(20,size,true); c.setUint32(24,size,true); c.setUint16(28,nm.length,true); c.setUint32(42,off,true);
+    cd.push(c.buffer,nm); off+=30+nm.length+size;
+  }
+  const cs=cd.reduce((a,x)=>a+x.byteLength,0), e=new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true); e.setUint16(8,files.length,true); e.setUint16(10,files.length,true); e.setUint32(12,cs,true); e.setUint32(16,off,true);
+  return new Blob([...parts,...cd,e.buffer],{type:"application/zip"});
+}
+async function docsFiles(ids){
+  await saveNow();
+  const files=[], used={}, miss=[];
+  for(const id of ids){ let d=null;
+    try{ if(id===docId) d=S; else { d=await readDoc(id); if(_unpackMiss) miss.push(d&&d.meta&&d.meta.name||"（無題）"); } }catch(_){}
+    if(!d||!d.meta||!Array.isArray(d.steps)) continue;
+    let nm=("手順書データ_"+[d.meta.name||"無題",d.meta.model].filter(Boolean).join("_")).replace(/[\\/:*?"<>|\s]+/g,"_");
+    if(used[nm]) nm+="_"+(++used[nm]); else used[nm]=1;
+    files.push(new File([jsonBlob({app:"sagyo-tejunsho",ver:1,data:d},k=>k==="_fit"||k==="_tgt")],nm+".json",{type:"application/json"}));
+  }
+  if(miss.length) alert(`写真の一部が見つからない手順書がありました（${miss.join("、")}）。\nその手順書は、見つかった写真だけで保存します。`);
+  return files;
+}
+let DEXP=[];
+$("#dExp").onclick=async()=>{ const idx=await getIndex(); DEXP=idx.filter(x=>DSEL.has(x.id)).map(x=>x.id); if(!DEXP.length) return;
+  $("#dExpN").textContent=DEXP.length; $("#dExpMB").textContent="※ 写真の多い手順書は1件で数十MBになります。LINE・メールでは送れないことがあるので、共有フォルダやUSBメモリで渡してください。"; $("#dExpM").classList.add("show"); };
+$("#dExpClose").onclick=()=>$("#dExpM").classList.remove("show");
+$("#dExpZip").onclick=()=>{ $("#dExpM").classList.remove("show"); busyRun(`🗜 ${DEXP.length}件をZIPにまとめています…`,async()=>{
+  const files=await docsFiles(DEXP); if(!files.length) return alert("保存できる手順書がありませんでした");
+  download(await zipBlob(files),`手順書データ_まとめ${files.length}件_${today()}.zip`); }).catch(e=>alert("保存できませんでした："+e.message)); };
+$("#dExpEach").onclick=()=>{ $("#dExpM").classList.remove("show"); busyRun("💾 保存するファイルを作っています…",async()=>{
+  const files=await docsFiles(DEXP); if(!files.length) return alert("保存できる手順書がありませんでした");
+  saveFilesUI(files,"💾 手順書を保存"); }).catch(e=>alert("保存できませんでした："+e.message)); };
 async function renderDocs(){
   const idx=(await getIndex()).sort((a,b)=>b.updated-a.updated), q=($("#dq").value||"").trim().toLowerCase();
   const L=idx.filter(x=>!q||(x.name+" "+x.model).toLowerCase().includes(q));
+  DSEL.forEach(id=>{ if(!idx.some(x=>x.id===id)) DSEL.delete(id); });
   $("#dBody").innerHTML=L.map(x=>`<tr class="${x.id===docId?"cur":""}"><td class="nm" style="display:flex;gap:8px;align-items:center">
+      <input type="checkbox" class="dCk" data-ck="${x.id}" ${DSEL.has(x.id)?"checked":""} title="まとめて保存するときに選ぶ">
       <span style="width:48px;height:36px;border-radius:5px;flex:none;background:#eef1f4 ${x.photo?`url(${x.photo}) center/cover`:""}"></span>
       <span><b>${esc(x.name||"（無題）")}</b><small>${esc(x.model||"")}${x.id===docId?"　← 今開いている手順書":""}</small></span></td>
     <td>${x.steps}</td><td style="white-space:nowrap">${(d=>`${d.getMonth()+1}/${d.getDate()} ${hm(d)}`)(new Date(x.updated))}</td>
     <td class="ops"><button class="sm" data-open="${x.id}">開く</button> ${x.id!==docId?`<button class="sm primary" data-mix="${x.id}" title="この手順書の工程を、今開いている手順書に取り込む">🔀 工程を取り込む</button> `:""}<button class="sm" data-base="${x.id}" title="写真・文章をコピーして新しい手順書を作る（別機種への展開など）">これをもとに作る</button> <button class="sm danger" data-del="${x.id}">削除</button></td></tr>`).join("")
     ||`<tr><td colspan="4" class="hint" style="text-align:center;padding:16px">まだ保存された手順書がありません</td></tr>`;
+  $$("[data-ck]",$("#dBody")).forEach(c=>c.onchange=()=>{ c.checked?DSEL.add(c.dataset.ck):DSEL.delete(c.dataset.ck); dSelUI(L); });
+  $("#dAll").onchange=()=>{ L.forEach(x=>$("#dAll").checked?DSEL.add(x.id):DSEL.delete(x.id)); renderDocs(); };
+  dSelUI(L);
   $$("[data-open]",$("#dBody")).forEach(b=>b.onclick=async()=>{ await openDoc(b.dataset.open); $("#docs").classList.remove("show"); });
   $$("[data-del]",$("#dBody")).forEach(b=>b.onclick=async()=>{
     const x=idx.find(y=>y.id===b.dataset.del); if(!confirm(`「${x.name||"（無題）"} ${x.model||""}」を削除します。元に戻せません。よろしいですか？`)) return;
@@ -5673,7 +5737,7 @@ const inLine=()=>/\bLine\//i.test(navigator.userAgent);
    （ホーム画面から起動したアプリだと確認も出ない → アプリを開き直すまで保存できない）。
    → そういう時は「端末に保存する」ボタンを出して、押してもらった瞬間にダウンロードする */
 let _dlN=0;
-const APP_VER="13face8b", verTxt=()=>APP_VER.startsWith("__")?"開発版":"版 "+APP_VER;
+const APP_VER="a51a6838", verTxt=()=>APP_VER.startsWith("__")?"開発版":"版 "+APP_VER;
 const isAndroid=()=>/Android/i.test(navigator.userAgent);
 function download(blob,name){
   const late=Date.now()-_lastTap>2500;
@@ -5723,9 +5787,9 @@ function dlRescue(blob,name,err,ready){
 /* ダウンロード用のリンクはすぐ消さない：Androidで同じ名前のファイルがあると「もう一度ダウンロードしますか？」と聞かれ、
    返事をする前にリンクを消すと保存に失敗する（開いた手順書をそのまま保存した時など） */
 /* 複数のファイルを保存：1枚ずつ押してもらう（続けて自動で保存すると、2枚目からブラウザに止められる） */
-function saveFilesUI(files){ if(!files||!files.length) return; if(files.length===1) return download(files[0],files[0].name);
+function saveFilesUI(files,title){ if(!files||!files.length) return; if(files.length===1) return download(files[0],files[0].name);
   let m=document.getElementById("multiDl"); if(!m){ m=document.createElement("div"); m.id="multiDl"; m.className="modal"; document.body.appendChild(m); }
-  m.innerHTML=`<div class="box" style="max-width:460px"><h2 style="margin:0 0 6px;font-size:17px;display:flex;align-items:center;gap:8px">💾 画像を保存<span style="flex:1"></span><button class="sm" id="mdClose">閉じる</button></h2>
+  m.innerHTML=`<div class="box" style="max-width:460px"><h2 style="margin:0 0 6px;font-size:17px;display:flex;align-items:center;gap:8px">${title||"💾 画像を保存"}<span style="flex:1"></span><button class="sm" id="mdClose">閉じる</button></h2>
     <p class="hint" style="margin:4px 0 10px">1枚ずつ押して保存してください。</p><div class="dlResBtns">${files.map((f,i)=>`<button data-md="${i}">💾 ${esc(f.name)}</button>`).join("")}</div></div>`;
   m.classList.add("show"); m.querySelector("#mdClose").onclick=()=>m.classList.remove("show");
   m.querySelectorAll("[data-md]").forEach(b=>b.onclick=()=>{ b.textContent="✓ "+b.textContent.replace(/^💾 /,""); m.classList.remove("show"); download(files[+b.dataset.md],files[+b.dataset.md].name); setTimeout(()=>{ if(!$("#dlRes").classList.contains("show")) m.classList.add("show"); },400); }); }
@@ -5790,11 +5854,21 @@ $("#bSendLite").onclick=()=>{ ioClose(); sendLite(); };
 $("#bOpen").onclick=()=>{ ioClose(); $("#fOpen").click(); };
 $("#fOpen").onchange=async e=>{
   const f=e.target.files[0]; if(!f) return; e.target.value="";
-  try{ await importText(await f.text()); }catch(err){ alert("読み込めませんでした: "+err.message); }
+  try{ if(/\.zip$/i.test(f.name)||/zip/.test(f.type)) await importZip(f); else await importText(await f.text()); }catch(err){ alert("読み込めませんでした: "+err.message); }
 };
+/* まとめて保存したZIP（中に .json が1件ずつ）を取り込む。Windowsで作り直した（圧縮した）ZIPも読める */
+async function importZip(f){
+  let cfb; try{ cfb=XLSX.CFB.read(new Uint8Array(await f.arrayBuffer()),{type:"array"}); }catch(e){ throw new Error("ZIPを開けませんでした"); }
+  const dec=new TextDecoder(), docs=[];
+  (cfb.FileIndex||[]).forEach((e,i)=>{ const nm=String((cfb.FullPaths||[])[i]||e.name||""); if(e.type!==2||!/\.json$/i.test(nm)||!e.content||!e.content.length) return;
+    try{ const j=JSON.parse(dec.decode(e.content instanceof Uint8Array?e.content:new Uint8Array(e.content))); if(j&&j.app==="kaizen-sheet") return; (Array.isArray(j.docs)?j.docs:[j.data||j]).forEach(d=>docs.push(d)); }catch(_){} });
+  if(!docs.length) throw new Error("ZIPの中に手順書のデータ（.json）がありません");
+  return importObj({docs});
+}
 /* .json の中身（1つの手順書／引っ越し用のまとめ）を取り込む */
-async function importText(t){
-  const j=JSON.parse(String(t||"").trim()); if(j&&j.app==="kaizen-sheet") return kzImport(j);
+async function importText(t){ return importObj(JSON.parse(String(t||"").trim())); }
+async function importObj(j){
+  if(j&&j.app==="kaizen-sheet") return kzImport(j);
   const list=Array.isArray(j.docs)?j.docs:[j.data||j];
   const good=d=>d&&typeof d.meta==="object"&&Array.isArray(d.steps)&&d.steps.every(s=>s&&typeof s==="object"&&(!s.photos||Array.isArray(s.photos)));      // 開く前に形を確かめる（壊れたデータで開きかけにならないように）
   const ok=list.filter(good); if(!ok.length) throw new Error("形式が違います（手順書のデータではないか、壊れています）");

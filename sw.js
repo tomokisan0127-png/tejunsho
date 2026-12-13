@@ -1,5 +1,5 @@
-/* 作業手順書メーカー：オフライン用（版 13face8b） */
-const CACHE="tejunsho-13face8b";
+/* 作業手順書メーカー：オフライン用（版 a51a6838） */
+const CACHE="tejunsho-a51a6838";
 const FILES=["./","index.html","manifest.webmanifest","icon-192.png","icon-512.png","icon-maskable-512.png","apple-touch-icon.png"];
 const OCR=["tesseract.min.js","tesseract-worker.min.js","tesseract-core-lstm.wasm.js","eng.traineddata.gz"];   // 現品札の文字認識（無くても本体は動く）
 self.addEventListener("install",e=>{ e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES).then(()=>Promise.all(OCR.map(f=>c.add(f).catch(()=>{}))))).then(()=>self.skipWaiting())); });
