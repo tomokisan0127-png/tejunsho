@@ -430,6 +430,14 @@ details.sub>summary{font-size:13px;font-weight:normal;color:var(--sub)}
 
 #docs{z-index:150}
 #mix{z-index:160}
+#rm{z-index:415}.rmOpt{display:flex!important;gap:6px;align-items:center;margin:0 0 6px!important;font-size:14px;color:var(--ink)}.rmOpt input{width:auto}
+.rmThumbs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.rmThumbs figure{margin:0;width:76px;text-align:center}.rmThumbs img{width:76px;height:58px;object-fit:cover;border:1px solid #d5dbe3;border-radius:4px;background:#fff}.rmThumbs figcaption{font-size:11px;color:var(--sub)}
+.rmRes{border-top:2px solid var(--accent);margin-top:10px;padding-top:8px}.rmRes h3{margin:0 0 4px;font-size:15px}
+.rmCm{background:#fff7e6;border:1px solid #f0d49a;border-radius:8px;padding:8px 10px;margin:6px 0;font-size:13px}.rmCm div{margin-top:3px}
+.rmList{max-height:55vh;overflow:auto;border:1px solid #e1e6ec;border-radius:8px;margin:6px 0}
+.rmStep{display:flex;gap:8px;padding:8px;border-bottom:1px solid #eef1f4;font-size:13px}.rmNo{flex:none;font-weight:bold;color:var(--accent);min-width:22px}.rmTx{flex:1;min-width:0}.rmCk{color:#8a6100;margin-top:3px}
+.rmPh{flex:none;display:flex;gap:3px}.rmPh img{width:64px;height:48px;object-fit:cover;border-radius:4px;border:1px solid #d5dbe3}
+
 #phMv{z-index:400}
 #dlRes{z-index:420}
 #ioSave,#ioOpen{z-index:410}.ioH{margin:0 0 6px;font-size:17px;display:flex;align-items:center;gap:8px}
@@ -941,6 +949,7 @@ body.kzOn #gdTip,body.kzOn #gdRing{display:none!important}
     <div class="menuList" id="fileMenu" hidden>
       <button id="bDocs"><b>手順書の一覧…</b></button>
       <button id="bNew">新しく作る</button>
+      <button id="bRemakePc">📄 昔の手順書から作り直す…</button>
       <hr>
       <button id="bIOOpen">📥 開く・取り込む…</button>
       <button id="bIOSave">📤 保存・送る…</button>
@@ -1348,6 +1357,7 @@ body.kzOn #gdTip,body.kzOn #gdRing{display:none!important}
         <button id="fmIOOpen"><i>📥</i><span>開く・取り込む<small>送られてきたファイル／コピーしたデータ</small></span></button>
         <button id="fmDocs2"><i>📚</i><span>手順書を切り替える<small>このスマホに保存されている手順書</small></span></button>
         <button id="fmKz"><i>📈</i><span>改善シート・ワンポイントシート<small>手順書とは別に作れます（写真とAIで下書き）</small></span></button>
+        <button id="fmRemake"><i>📄</i><span>昔の手順書から作り直す<small>Excel・パワポの手順書を読み込んで、AIで清書</small></span></button>
         <button id="fsNewDoc"><i>＋</i><span>新しい手順書を作る</span></button>
       </div>
       <details class="menuMore"><summary>🛠 写真の調整（必要な時だけ）</summary><div class="menuCard">
@@ -1546,8 +1556,33 @@ body.kzOn #gdTip,body.kzOn #gdRing{display:none!important}
   <h2 class="ioH">📥 開く・取り込む<span style="flex:1"></span><button class="sm" data-ioclose>閉じる</button></h2>
   <div class="ioBtns">
     <button class="ioBig primary" id="bOpen"><b>📂 ファイルを開く（.json）</b><small>送られてきたファイル・保存したファイル。「送る用」のファイルもここから</small></button>
+    <button class="ioBig" id="bRemake"><b>📄 昔の手順書（Excel・パワポ）から作り直す</b><small>今まで使っている手順書を読み込んで、AIに新しい様式で清書してもらいます</small></button>
     <button class="ioBig" id="fmPaste"><b>📋 コピーしたデータを貼り付ける</b><small>「全部の手順書を移す」でコピーしたものを、こちらで取り込む</small></button>
   </div>
+</div></div>
+<div id="rm" class="modal"><div class="box" style="max-width:720px">
+  <h2 class="ioH">📄 昔の手順書から作り直す<span style="flex:1"></span><button class="sm" id="rmClose">閉じる</button></h2>
+  <p class="hint" style="margin:0 0 4px">今まで使っている手順書（Excel・パワーポイント）から文字と写真を取り出し、AI（Claudeなど）に<b>新しい様式で清書</b>してもらって、新しい手順書として作ります。ファイルはこの端末の中で読むだけです（AIに渡るのは、自分でコピーして貼り付けた分だけ）。</p>
+  <div class="aistep"><span class="badge">1</span><div style="flex:1">
+    <button class="primary" id="rmPick">📂 昔の手順書を選ぶ（.xlsx / .xls / .pptx）</button>
+    <input type="file" id="rmFile" multiple accept=".xlsx,.xlsm,.xls,.pptx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.presentationml.presentation" hidden>
+    <div id="rmSum" class="hint"></div>
+  </div></div>
+  <div class="aistep"><span class="badge">2</span><div style="flex:1">
+    <label class="rmOpt"><input type="checkbox" id="rmPh" checked> 写真もAIに送る（写真を見て、どの工程に使うか振り分けてもらう）</label>
+    <label class="rmOpt"><input type="checkbox" id="rmChk" checked> 昔の手順書に無い確認ポイントも、必要なら足してもらう</label>
+    <button class="primary" id="rmCopy" disabled>AIへの依頼文をコピー</button>
+    <span class="hint" id="rmCopied"></span>
+    <div id="rmImgBox" hidden></div>
+  </div></div>
+  <div class="aistep"><span class="badge">3</span><div>AIの画面（Claudeアプリなど）に依頼文を貼り付けて、写真の画像も添付して送信します。</div></div>
+  <div class="aistep"><span class="badge">4</span><div style="flex:1">
+    返ってきた答えを<b>全部コピー</b>して、ここに貼り付けます。
+    <button class="primary" id="rmPaste" style="margin:6px 0">📋 貼り付けて読み込む</button>
+    <textarea id="rmIn" rows="3" placeholder="うまくいかない時は、ここに長押しで貼り付けて「結果を読み込む」"></textarea>
+    <button id="rmRead" style="margin-top:6px">結果を読み込む</button>
+  </div></div>
+  <div id="rmReview"></div>
 </div></div>
 <div id="kz" hidden>
   <div class="kzTop"><button id="kzBack">‹ 戻る</button><b id="kzTitle">改善シート・ワンポイントシート</b></div>
@@ -5638,7 +5673,7 @@ const inLine=()=>/\bLine\//i.test(navigator.userAgent);
    （ホーム画面から起動したアプリだと確認も出ない → アプリを開き直すまで保存できない）。
    → そういう時は「端末に保存する」ボタンを出して、押してもらった瞬間にダウンロードする */
 let _dlN=0;
-const APP_VER="b93bfec9", verTxt=()=>APP_VER.startsWith("__")?"開発版":"版 "+APP_VER;
+const APP_VER="13face8b", verTxt=()=>APP_VER.startsWith("__")?"開発版":"版 "+APP_VER;
 const isAndroid=()=>/Android/i.test(navigator.userAgent);
 function download(blob,name){
   const late=Date.now()-_lastTap>2500;
@@ -6334,6 +6369,244 @@ $("#kzPdfB").onclick=()=>busyRun("🖨 印刷用PDFを作っています…",()=
 $("#kzXlsx").onclick=()=>busyRun("📄 Excelを作っています…",()=>kzExcel().catch(e=>alert("Excelを作れませんでした："+e.message)));
 $("#kzSaveB").onclick=kzSaveJson;
 $("#fmKz").onclick=kzOpen; $("#bKz").onclick=()=>{ $("#fileMenu").hidden=true; kzOpen(); };
+/* ================= 昔の手順書（Excel・パワポ）から作り直す =================
+   ① ファイルから文字と写真を取り出す（端末の中だけ） → ② AIへの依頼文＋写真の画像 → ③ 返事のJSONで新しい手順書を作る */
+let RM={pages:[],imgs:[],byKey:{},warn:[],files:[],res:null};
+const RNS="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const rmXml=t=>new DOMParser().parseFromString(t,"application/xml");
+const rmTags=(el,n)=>[...el.getElementsByTagNameNS("*",n)];
+const rmRid=(el,n)=>el.getAttributeNS(RNS,n)||el.getAttribute("r:"+n)||"";
+/* .xlsx・.pptx の中（zip）を読む。アプリに入っている SheetJS の機能を使う */
+function rmZip(buf){
+  const cfb=XLSX.CFB.read(new Uint8Array(buf),{type:"array"}), MT={png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",gif:"image/gif",bmp:"image/bmp",webp:"image/webp"};
+  return {file(p){ let e=null; try{ e=XLSX.CFB.find(cfb,p)||XLSX.CFB.find(cfb,"/"+p); }catch(_){} if(!e||!e.content||!e.content.length) return null;
+    const u=e.content instanceof Uint8Array?e.content:new Uint8Array(e.content);
+    return {async:async t=>t==="text"?new TextDecoder().decode(u):new Blob([u],{type:MT[(p.split(".").pop()||"").toLowerCase()]||""})}; }};
+}
+function rmPath(base,t){ t=String(t||"").replace(/\\/g,"/"); if(t.startsWith("/")) return t.slice(1);
+  const a=base.split("/"); a.pop(); t.split("/").forEach(s=>{ if(s==="..") a.pop(); else if(s&&s!==".") a.push(s); }); return a.join("/"); }
+async function rmRels(zip,path){ const i=path.lastIndexOf("/"), f=zip.file(path.slice(0,i+1)+"_rels/"+path.slice(i+1)+".rels"), m={}; if(!f) return m;
+  rmTags(rmXml(await f.async("text")),"Relationship").forEach(r=>{ if(r.getAttribute("TargetMode")==="External") return; m[r.getAttribute("Id")]={t:rmPath(path,r.getAttribute("Target")),type:r.getAttribute("Type")||""}; });
+  return m; }
+/* 写真を1枚ずつ「写真1」「写真2」…と番号を付けて取り出す（同じ画像が何度も出てきても1枚） */
+async function rmImg(zip,path,fkey){
+  const key=fkey+"|"+path; if(key in RM.byKey) return RM.byKey[key];
+  RM.byKey[key]=null; const f=zip.file(path);
+  if(!f) return null;
+  if(!/\.(png|jpe?g|gif|bmp|webp)$/i.test(path)){ RM.skipFmt=(RM.skipFmt||0)+1; return null; }      // EMF・WMFなどはブラウザで表示できない
+  const url=URL.createObjectURL(await f.async("blob"));
+  try{ const im=await loadImg(url), w=im.naturalWidth, h=im.naturalHeight;
+    if(w<80||h<60){ return null; }                                     // アイコン・印などの小さい画像は使わない
+    const ph=toJpeg(im,w,h), label="写真"+(RM.imgs.length+1);
+    RM.imgs.push(Object.assign({label},ph)); RM.byKey[key]=label; return label;
+  }catch(_){ return null; } finally{ URL.revokeObjectURL(url); }
+}
+function rmAddPage(title,items){ items.sort((a,b)=>a.y-b.y||a.x-b.x); RM.pages.push({title,items}); }
+const rmParaText=el=>rmTags(el,"p").map(p=>rmTags(p,"t").map(t=>t.textContent).join("")).filter(s=>s.trim()).join("\n");
+/* ---- Excel ---- */
+async function rmXlsx(buf,fname,fkey){
+  const wb=XLSX.read(new Uint8Array(buf),{type:"array"});
+  let zip=null; try{ zip=rmZip(buf); if(!zip.file("xl/workbook.xml")) zip=null; }catch(_){ zip=null; }
+  if(!zip) RM.warn.push(`「${fname}」は古い形式（.xls）なので、写真は取り出せません。Excelで開いて「.xlsx」で保存し直すと写真も取り込めます。`);
+  const paths={};
+  if(zip&&zip.file("xl/workbook.xml")){ const wx=rmXml(await zip.file("xl/workbook.xml").async("text")), rel=await rmRels(zip,"xl/workbook.xml");
+    rmTags(wx,"sheet").forEach(s=>{ const r=rel[rmRid(s,"id")]; if(r) paths[s.getAttribute("name")]=r.t; }); }
+  const hid=((wb.Workbook||{}).Sheets||[]).reduce((o,s)=>{ if(s&&s.Hidden) o[s.name]=1; return o; },{});
+  for(const name of wb.SheetNames){
+    if(hid[name]) continue;
+    const ws=wb.Sheets[name], items=[];
+    if(ws&&ws["!ref"]){ const R=XLSX.utils.decode_range(ws["!ref"]);
+      for(let r=R.s.r;r<=Math.min(R.e.r,R.s.r+800);r++){ const cells=[];
+        for(let c=R.s.c;c<=Math.min(R.e.c,R.s.c+80);c++){ const v=ws[XLSX.utils.encode_cell({r,c})]; const t=v?String(v.w??v.v??"").trim():""; if(t) cells.push({c,t:t.replace(/\s*\n\s*/g," ／ ")}); }
+        if(cells.length) items.push({y:r,x:cells[0].c,kind:"text",text:cells.map(z=>z.t).join(" | ")}); } }
+    const sp=paths[name];
+    if(zip&&sp){ const rel=await rmRels(zip,sp);
+      for(const k in rel){ if(!/\/drawing$/.test(rel[k].type)||!zip.file(rel[k].t)) continue;
+        const dp=rel[k].t, dx=rmXml(await zip.file(dp).async("text")), drel=await rmRels(zip,dp);
+        for(const a of [...dx.documentElement.children]){
+          const fr=rmTags(a,"from")[0], num=n=>fr?+((rmTags(fr,n)[0]||{}).textContent||0):1e6, y=num("row"), x=num("col");
+          for(const b of rmTags(a,"blip")){ const r=drel[rmRid(b,"embed")]; const L=r&&await rmImg(zip,r.t,fkey); if(L) items.push({y,x,kind:"img",label:L}); }
+          const t=rmTags(a,"txBody").map(rmParaText).filter(Boolean).join(" ／ ");
+          if(t) items.push({y,x,kind:"text",text:"［図形の文字］"+t.replace(/\n/g," ／ ")});
+        } } }
+    if(items.length) rmAddPage(`${fname}［${name}］`,items);
+  }
+}
+/* ---- パワーポイント ---- */
+async function rmPptxShapes(zip,tree,rel,items,fkey){
+  for(const el of [...tree.children]){ const ln=el.localName;
+    if(ln==="grpSp"){ await rmPptxShapes(zip,el,rel,items,fkey); continue; }
+    if(!["sp","pic","graphicFrame"].includes(ln)) continue;
+    const off=rmTags(el,"off")[0], y=off?+off.getAttribute("y")||0:0, x=off?+off.getAttribute("x")||0:0;
+    for(const b of rmTags(el,"blip")){ const r=rel[rmRid(b,"embed")]; const L=r&&await rmImg(zip,r.t,fkey); if(L) items.push({y,x,kind:"img",label:L}); }
+    if(ln==="graphicFrame"){ const rows=rmTags(el,"tr").map(tr=>rmTags(tr,"tc").map(tc=>rmTags(tc,"t").map(t=>t.textContent).join("").trim()).filter(Boolean).join(" | ")).filter(Boolean);
+      if(rows.length) items.push({y,x,kind:"text",text:"［表］\n"+rows.join("\n")}); continue; }
+    const t=rmParaText(el); if(t) items.push({y,x,kind:"text",text:t});
+  }
+}
+async function rmPptx(buf,fname,fkey){
+  const zip=rmZip(buf), pp="ppt/presentation.xml"; if(!zip.file(pp)) throw new Error("パワーポイントのファイルではないようです");
+  const px=rmXml(await zip.file(pp).async("text")), rel=await rmRels(zip,pp); let n=0;
+  for(const s of rmTags(px,"sldId")){ n++; const r=rel[rmRid(s,"id")]; if(!r||!zip.file(r.t)) continue;
+    const sx=rmXml(await zip.file(r.t).async("text")); if(sx.documentElement.getAttribute("show")==="0") continue;     // 非表示のスライド
+    const srel=await rmRels(zip,r.t), items=[], tree=rmTags(sx,"spTree")[0];
+    if(tree) await rmPptxShapes(zip,tree,srel,items,fkey);
+    if(items.length) rmAddPage(`${fname}［スライド${n}］`,items);
+  }
+}
+async function rmLoadFiles(files){
+  RM={pages:[],imgs:[],byKey:{},warn:[],files:[],res:null};
+  $("#rmReview").innerHTML=""; $("#rmImgBox").hidden=true; $("#rmCopied").textContent=""; $("#rmIn").value="";
+  let k=0;
+  for(const f of files){ k++; const nm=f.name, ext=(nm.split(".").pop()||"").toLowerCase();
+    try{ const buf=await f.arrayBuffer();
+      if(ext==="pptx") await rmPptx(buf,nm,k);
+      else if(ext==="ppt") RM.warn.push(`「${nm}」は古い形式（.ppt）なので読めません。パワーポイントで開いて「.pptx」で保存し直してください。`);
+      else await rmXlsx(buf,nm,k);
+      RM.files.push(nm);
+    }catch(e){ RM.warn.push(`「${nm}」を読めませんでした（${e.message}）`); }
+  }
+  if(RM.skipFmt) RM.warn.push(`表示できない形式の画像（EMF・WMFなど）が${RM.skipFmt}枚あったので、取り込みませんでした。`);
+  rmSum();
+}
+function rmSum(){
+  const P=RM.pages, chars=rmSrcText().length;
+  $("#rmSum").innerHTML=(RM.files.length?`✓ <b>${RM.files.map(esc).join("、")}</b><br>${P.length}ページ（シート・スライド）／写真 <b>${RM.imgs.length}</b>枚／文字 約${chars.toLocaleString()}字`:"")
+    +(P.length>40?`<br><b style="color:var(--warn)">⚠ ページが多いので、AIの返事が途中で切れることがあります。切れたときは、ファイルを分けて作ってください。</b>`:"")
+    +RM.warn.map(w=>`<br><span style="color:var(--warn)">⚠ ${esc(w)}</span>`).join("")
+    +(RM.imgs.length?`<div class="rmThumbs">${RM.imgs.slice(0,40).map(i=>`<figure><img src="${i.data}"><figcaption>${i.label}</figcaption></figure>`).join("")}${RM.imgs.length>40?`<span>…ほか${RM.imgs.length-40}枚</span>`:""}</div>`:"");
+  $("#rmCopy").disabled=!P.length;
+  if(RM.files.length&&!P.length) $("#rmSum").innerHTML+=`<br><b style="color:var(--warn)">文字も写真も見つかりませんでした。</b>`;
+}
+/* AIに渡す「昔の手順書」の中身（ページごと、上から順に。写真は［写真3］の印で位置を示す） */
+function rmSrcText(limit){
+  let out=RM.pages.map((p,i)=>`=== ページ${i+1}：${p.title} ===\n`+p.items.map(it=>it.kind==="img"?`［${it.label}］`:it.text).join("\n")).join("\n\n");
+  if(limit&&out.length>limit) out=out.slice(0,limit)+"\n…（長すぎるので、ここから先は省略しました）";
+  return out;
+}
+function rmUsedImgs(){ const s=new Set(); RM.pages.forEach(p=>p.items.forEach(it=>{ if(it.kind==="img") s.add(it.label); })); return RM.imgs.filter(i=>s.has(i.label)); }
+function rmPrompt(withPh){
+  const src=rmSrcText(60000), addChk=$("#rmChk").checked, lab=withPh&&RM.imgs.length?RM.imgs[0].label:"写真1";
+  return `あなたは製造現場（機械組立）の作業手順書を書く担当です。
+下の【昔の手順書】は、今まで使っていた作業手順書（Excel・パワーポイント）から文字を取り出したものです。表のセルは「 | 」で区切ってあります。
+これを、新しい様式の作業手順書に「清書・作り直し」してください。
+${withPh?`添付した画像には、昔の手順書に貼ってあった写真が並んでいます。写真の左上に「${lab}」のようなラベルがあり、【昔の手順書】の中の［${lab}］の位置に貼ってあったものです。`:"（今回は写真は送りません。［写真3］の印は、写真が貼ってあった位置です。）"}
+
+【ルール】
+1. 作業の中身（順番・部品・品番・風船番号・ボルトのサイズと本数・トルク・寸法などの数字・注意事項）は、昔の手順書のとおりにしてください。数字を変えたり、書いていない作業を足したりしないでください。読み取れない所・食い違っている所は、推測せずに「（要確認）」と書き、comments にも書いてください。
+2. 1つの工程は「ひとまとまりの作業」にしてください。昔の1ページに作業がいくつもあれば分け、細かすぎる所はまとめて構いません。順番は昔の手順書のとおりにしてください。表紙・改訂履歴・部品表だけのページは工程にしないでください。
+3. title は「〇〇の取り付け」のような体言止めで、15文字くらいまで。
+4. body は1〜4行。1行に1つの動作で、文体は「〜する。」「〜で固定する。」の言い切りにそろえてください。
+5. check は確認ポイントを1行1項目、0〜3項目、語尾を「〜か」にそろえてください。昔の手順書の注意書き・確認事項・ポイントは、ここに入れてください。${addChk?"品質・安全の面で大事なのに書かれていない確認ポイントがあれば足して構いませんが、足したものは comments に「追加した確認ポイント」と書いてください。":"昔の手順書に無い確認ポイントは足さないでください（無ければ空で構いません）。"}
+6. 部品に風船番号があれば、body の中では「【052】カバー」の形（【】の中は風船番号の数字だけ）で書いてください。
+7. ボルト・補材は「HC M6X12」「Zr φ6」のような書き方にそろえてください（サイズ・本数は昔の手順書のとおり）。
+8. tools は、その工程で使う工具が書いてあれば書いてください（無ければ空）。
+${withPh?`9. photos には、その工程の作業が分かる写真のラベルを、昔の手順書でその作業の近くに貼ってあったものから最大3つ入れてください（例：["${lab}"]）。ロゴ・印鑑・表紙・部品表の画像など、作業と関係ない写真は使わないでください。写真が無い工程は [] にしてください。`:`9. photos には、昔の手順書でその作業の近くにあった［写真〇］の印のラベルを、最大3つ入れてください（例：["写真3"]）。無ければ [] にしてください。`}
+10. 昔の手順書に部品表（風船番号・品番・品名の一覧）があれば、parts に全部入れてください（書いてあるとおりに。無い項目は空）。無ければ []。ボルト・ワッシャなどの補材の一覧があれば hozai に入れてください（b は使う部品の風船番号、分からなければ空）。
+11. meta には、作業名（name）・機種名（model）・仕様（spec）・作業時間（time）・よく使う工具（tools）を、書いてあるものだけ入れてください。
+
+【返し方】
+次の形式の JSON だけを \`\`\`json のコードブロック1つで返してください（説明文は不要です）。
+body と check の改行は \\n で表してください。
+{"meta":{"name":"…","model":"…","spec":"","time":"","tools":""},"parts":[{"b":"052","pn":"…","name":"…"}],"hozai":[{"name":"HC M6X12","qty":"4","b":"052"}],"steps":[{"no":1,"title":"…","body":"…","check":"…","tools":"…","photos":["${lab}"]}],"comments":[{"no":1,"text":"自信がない所・確認してほしい所"}]}
+
+【昔の手順書】
+${src}`;
+}
+/* 写真を「写真3」のラベル付きで1枚の画像に6枚ずつ並べる */
+async function rmMakeImages(){
+  const L=rmUsedImgs(), box=$("#rmImgBox"); box.hidden=false;
+  if(!L.length){ box.innerHTML=`<p class="aiImgNote">送る写真はありません。文章だけで作ってもらいます。</p>`; return; }
+  box.innerHTML=`<p class="aiImgNote">画像を作っています…</p>`;
+  const W=1500, COL=3, CW=(W-20-(COL-1)*12)/COL, CH=440, ROWS=2, PER=COL*ROWS, files=[], base=(RM.files[0]||"手順書").replace(/\.[^.]+$/,"").replace(/[\\/:*?"<>|\s]+/g,"_");
+  for(let k=0;k<L.length;k+=PER){
+    const part=L.slice(k,k+PER), rows=Math.ceil(part.length/COL), c=document.createElement("canvas"); c.width=W; c.height=rows*(CH+12)+10;
+    const g=c.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,c.width,c.height);
+    for(let j=0;j<part.length;j++){ const p=part[j], x=10+(j%COL)*(CW+12), y=10+Math.floor(j/COL)*(CH+12);
+      try{ const im=await loadImg(p.data), sc=Math.min(CW/im.naturalWidth,CH/im.naturalHeight), w=im.naturalWidth*sc, h=im.naturalHeight*sc;
+        g.drawImage(im,x+(CW-w)/2,y+(CH-h)/2,w,h); }catch(_){}
+      g.strokeStyle="#c9d1dc"; g.lineWidth=2; g.strokeRect(x,y,CW,CH);
+      g.font="bold 32px sans-serif"; const tw=g.measureText(p.label).width+20; g.fillStyle="#1f5fae"; g.fillRect(x,y,tw,44); g.fillStyle="#fff"; g.textBaseline="middle"; g.fillText(p.label,x+10,y+23);
+    }
+    const blob=await new Promise(ok=>c.toBlob(ok,"image/jpeg",.85)); cvFree(c);
+    if(!blob) throw new Error("画像を作れませんでした（メモリ不足）。アプリを開き直してからもう一度お試しください");
+    files.push(new File([blob],`${base}_昔の写真${files.length+1}.jpg`,{type:"image/jpeg"}));
+  }
+  const B=[]; files.forEach(f=>{ const g=B[B.length-1]; if(g&&g.length<10&&g.reduce((s,x)=>s+x.size,0)+f.size<45e6) g.push(f); else B.push([f]); });
+  const canShare=!!(navigator.canShare&&B.every(g=>{ try{ return navigator.canShare({files:g}); }catch(_){ return false; } }));
+  const btns=canShare?B.map((g,j)=>`<button class="${j?"":"primary"}" data-rsh="${j}">📤 ${B.length>1?`${j+1}回目を送る`:"画像をAIアプリに送る"}</button>`).join(""):"";
+  box.innerHTML=`<p class="aiImgNote">✓ 写真の画像が<b>${files.length}枚</b>できました（写真${L.length}枚分）。${B.length>1?`<br>※ 一度に送れるのは10枚までなので、<b>${B.length}回に分けて</b>送ります。1回目は依頼文といっしょに、2回目からは「続きの画像です」と書いて同じ会話に送ってください。`:""}</p>
+    <div class="aiImgBtns">${btns}<button id="rmSave">💾 画像を保存する</button><button id="rmView">👁 画像を見る</button></div>
+    <p class="hint">${canShare?"「送る」でAIアプリ（Claudeなど）を選ぶと画像が添付されます。メッセージ欄に依頼文を貼り付けて送信してください。":"保存した画像を、AIの画面に添付（ドラッグ＆ドロップ）してください。"}</p>`;
+  $$("[data-rsh]",box).forEach(b=>b.onclick=async()=>{ try{ await navigator.share({files:B[+b.dataset.rsh],title:"昔の手順書の写真"}); b.textContent="✓ "+b.textContent.replace(/^📤 /,""); }
+    catch(e){ if(e.name!=="AbortError") alert(`送れませんでした（${e.name}）。「画像を保存する」から保存して添付してください。`); } });
+  $("#rmSave").onclick=()=>saveFilesUI(files);
+  $("#rmView").onclick=()=>{ const u=URL.createObjectURL(files[0]); window.open(u,"_blank"); };
+}
+/* ---- AIの返事 → 新しい手順書のデータ ---- */
+const rmStr=v=>v==null?"":String(v).trim();
+const rmPadB=s=>{ const t=rmStr(s), m=t.match(/\d+/); return m?m[0].replace(/^0+(?=\d)/,"").padStart(3,"0"):t; };
+function rmBuild(d){
+  const st=blankState(), m=d.meta||{};
+  ["name","model","spec","time","tools"].forEach(k=>{ const v=rmStr(m[k]); if(v) st.meta[k]=v; });
+  st.meta.parts=(Array.isArray(d.parts)?d.parts:[]).filter(p=>p&&(rmStr(p.b)||rmStr(p.pn)))
+    .map(p=>({b:rmPadB(p.b),pn:fmtPn(rmStr(p.pn)),name:rmStr(p.name),jp:rmStr(p.jp),qty:rmStr(p.qty)}));
+  st.meta.hozai=(Array.isArray(d.hozai)?d.hozai:[]).filter(h=>h&&rmStr(h.name)).map(h=>({name:rmStr(h.name),qty:rmStr(h.qty),b:rmStr(h.b)?rmPadB(h.b):""}));
+  const fixB=t=>rmStr(t).replace(/【\s*0*(\d{1,3})\s*】/g,(_,n)=>`【${n.padStart(3,"0")}】`);
+  const imgOf=l=>{ const n=String(l||"").match(/\d+/); return n?RM.imgs.find(i=>i.label==="写真"+(+n[0])):null; };
+  let used=new Set();
+  st.steps=(Array.isArray(d.steps)?d.steps:[]).filter(s=>s&&(rmStr(s.title)||rmStr(s.body))).map(s=>{
+    const ph=[]; (Array.isArray(s.photos)?s.photos:[]).forEach(l=>{ const im=imgOf(l); if(im&&ph.length<3&&!ph.some(p=>p._l===im.label)){ ph.push({_l:im.label,id:uid(),data:im.data,w:im.w,h:im.h}); used.add(im.label); } });
+    return Object.assign(blankStep(),{title:rmStr(s.title),body:fixB(s.body),check:rmStr(s.check),tools:rmStr(s.tools),photos:ph.map(({_l,...p})=>p)});
+  });
+  if(!st.steps.length) throw new Error("工程が1つもありません");
+  return {st,used:used.size};
+}
+function rmReview(){
+  const R=RM.res, st=R.st, M=st.meta, cm=(R.comments||[]).filter(c=>c&&rmStr(c.text));
+  $("#rmReview").innerHTML=`<div class="rmRes">
+    <h3>✓ AIの返事を読み込みました</h3>
+    <p><b>${esc(M.name||"（作業名なし）")}</b>${M.model?` ／ ${esc(M.model)}`:""}　${st.steps.length}工程・写真${R.used}枚${M.parts.length?`・部品表${M.parts.length}件`:""}${RM.imgs.length>R.used?`<br><small>使われなかった写真：${RM.imgs.length-R.used}枚（あとから工程に追加できます）</small>`:""}</p>
+    ${cm.length?`<div class="rmCm"><b>AIからの確認してほしい所（${cm.length}件）</b>${cm.map(c=>`<div>${c.no?`工程${esc(c.no)}：`:""}${esc(c.text)}</div>`).join("")}</div>`:""}
+    <div class="rmList">${st.steps.map((s,i)=>`<div class="rmStep"><div class="rmNo">${stepNo(i+1)}</div><div class="rmTx"><b>${esc(s.title||"（タイトルなし）")}</b><div>${esc(s.body).replace(/\n/g,"<br>")}</div>${s.check?`<div class="rmCk">${esc(s.check).replace(/\n/g,"<br>")}</div>`:""}</div><div class="rmPh">${s.photos.map(p=>`<img src="${p.data}">`).join("")}</div></div>`).join("")}</div>
+    <p class="hint">「作る」を押すと、今の手順書はそのまま残して、<b>新しい手順書</b>として作ります。作ったあとも、ふだんどおり直せます。</p>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button id="rmRedo">やり直す</button><button class="primary" id="rmGo">✓ この内容で新しい手順書を作る</button></div>
+  </div>`;
+  $("#rmRedo").onclick=()=>{ RM.res=null; $("#rmReview").innerHTML=""; $("#rmIn").value=""; };
+  $("#rmGo").onclick=()=>busyRun("📄 新しい手順書を作っています…",async()=>{
+    const st=RM.res.st; RM.res=null; await newDoc(st);
+    try{ const n=normHzAll(); if(n){ persist(); renderSteps(); } }catch(_){}
+    schedulePreview(); $("#rm").classList.remove("show");
+    uiToast(`📄 「${st.meta.name||"（無題）"}」を作りました（${st.steps.length}工程）`);
+  });
+  $("#rmReview").scrollIntoView({behavior:"smooth",block:"start"});
+}
+function rmRead(){
+  const t=$("#rmIn").value; if(!t.trim()) return alert("AIの返事が空です");
+  let d; try{ d=parseAi(t); }catch(e){ return alert("AIの返事を読み取れませんでした（"+e.message+"）。\n返事を「全部」コピーしたか確かめてください。途中で切れている時は、AIに「続きを書いて」と頼んでから、最初から最後までをつなげて貼り付けてください。"); }
+  try{ const r=rmBuild(d); RM.res=Object.assign(r,{comments:Array.isArray(d.comments)?d.comments:[]}); }catch(e){ return alert("新しい手順書を作れませんでした："+e.message); }
+  rmReview();
+}
+function rmOpen(){ try{ if(!$("#fm").hidden) fmKeepEditing(); }catch(_){} ioClose(); $("#rm").classList.add("show"); }
+$("#rmClose").onclick=()=>$("#rm").classList.remove("show");
+$("#rmPick").onclick=()=>$("#rmFile").click();
+$("#rmFile").onchange=e=>{ const fs=[...e.target.files]; e.target.value=""; if(!fs.length) return;
+  busyRun("📄 昔の手順書を読んでいます…",()=>rmLoadFiles(fs)); };
+$("#rmCopy").onclick=async()=>{
+  if(!RM.pages.length) return alert("先に昔の手順書を選んでください");
+  const withPh=$("#rmPh").checked&&rmUsedImgs().length>0;
+  const ok=await copyText(rmPrompt(withPh));
+  if(!withPh){ $("#rmImgBox").hidden=true; $("#rmCopied").textContent=ok?"✓ 依頼文をコピーしました。AIの画面に貼り付けて送信してください。":"依頼文をコピーできませんでした"; return; }
+  $("#rmCopied").textContent=ok?"✓ 依頼文をコピーしました。続けて写真の画像を用意します…":"依頼文をコピーできませんでした";
+  try{ await rmMakeImages(); }catch(e){ alert(e.message); }
+};
+$("#rmPaste").onclick=async()=>{
+  let t=""; try{ t=await navigator.clipboard.readText(); }catch(_){}
+  if(!t.trim()){ $("#rmIn").focus(); return alert("コピーした文字を読み取れませんでした。\n下の欄を長押しして「ペースト」で貼り付け、「結果を読み込む」を押してください。"); }
+  $("#rmIn").value=t; rmRead();
+};
+$("#rmRead").onclick=rmRead;
+$("#bRemake").onclick=rmOpen; $("#fmRemake").onclick=rmOpen; $("#bRemakePc").onclick=()=>{ $("#fileMenu").hidden=true; rmOpen(); };
 
 </script>
 <script>
