@@ -904,6 +904,12 @@ details.fold>summary::before{color:var(--accent)}
 #kz .kzItems .r select{width:auto;flex:none;font-size:16px;padding:8px 4px;border:1px solid #c9d3df;border-radius:9px;background:#fff}
 #kz .kzItems .r textarea{flex:1;min-height:44px;font-size:16px;padding:8px 10px;border:1px solid #c9d3df;border-radius:9px;font-family:inherit;resize:vertical;line-height:1.45}
 #kz .kzItems .r button{flex:none}
+#kz .kzTb{overflow-x:auto;margin:0 0 4px;-webkit-overflow-scrolling:touch}
+#kz .kzTb table{border-collapse:collapse}
+#kz .kzTb td{border:1px solid #c9d3df;padding:0}
+#kz .kzTb input{width:6.5em;box-sizing:border-box;border:0;padding:8px 6px;font-size:16px;text-align:center;background:transparent;font-family:inherit;color:#111}
+#kz .kzTb tr.hd input{font-weight:bold;background:#eef2f6}
+#kz .kzTb input:focus{outline:2px solid var(--accent);outline-offset:-2px}
 #kz .kzEff{margin:4px 0 10px;padding:8px 10px;border-radius:10px;background:#e8f5ec;color:#1d5c37;font-size:14px}
 #kz .kzBar{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;gap:8px;justify-content:center;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:rgba(255,255,255,.96);border-top:1px solid #dde3ea}
 #kz .kzBar button{flex:1;max-width:280px;min-height:48px;font-size:15px}
@@ -5737,7 +5743,7 @@ const inLine=()=>/\bLine\//i.test(navigator.userAgent);
    （ホーム画面から起動したアプリだと確認も出ない → アプリを開き直すまで保存できない）。
    → そういう時は「端末に保存する」ボタンを出して、押してもらった瞬間にダウンロードする */
 let _dlN=0;
-const APP_VER="a51a6838", verTxt=()=>APP_VER.startsWith("__")?"開発版":"版 "+APP_VER;
+const APP_VER="95b59308", verTxt=()=>APP_VER.startsWith("__")?"開発版":"版 "+APP_VER;
 const isAndroid=()=>/Android/i.test(navigator.userAgent);
 function download(blob,name){
   const late=Date.now()-_lastTap>2500;
@@ -5953,7 +5959,7 @@ function kzToast(t){ const el=$("#kzToast"); if(!el) return; el.textContent=t; e
 function kzBlank(kind){
   const d=kzDefs();
   if(kind==="kaizen") return {id:uid(),kind,updated:Date.now(),f:{bumon:d.bumon||"",theme:"",tanto:d.tanto||"",shokuba:d.shokuba||"",kotei:"",mondai:"",naiyo:"",kouka:"",tb:"",ta:"",memo:""},before:[],after:[]};
-  return {id:uid(),kind,updated:Date.now(),f:{sagyo:"",kishu:"",memo:"",sdate:today(),author:d.author||"",no:""},photos:[],items:[{m:"●",t:""}],revs:[]};
+  return {id:uid(),kind,updated:Date.now(),f:{sagyo:"",kishu:"",memo:"",sdate:today(),author:d.author||"",no:""},photos:[],items:[{m:"●",t:""}],table:null,revs:[]};
 }
 const kzTitle=k=>k?(k.kind==="kaizen"?k.f.theme:k.f.sagyo)||"（無題）":"";
 /* ---------- 保存 ---------- */
@@ -6054,7 +6060,8 @@ function kzEdit(){
     <div class="kzCard"><h3><span class="no">4</span>ポイント（＊確認 ●ポイント ■規格）</h3>
       <div class="kzItems" id="kzItems"></div>
       <div class="kzPhOps"><button class="sm" data-addit="●">＋ ●ポイント</button><button class="sm" data-addit="＊">＋ ＊確認</button><button class="sm" data-addit="■">＋ ■規格</button></div></div>
-    <div class="kzCard"><h3><span class="no">5</span>作成日・作成者</h3>
+    <div class="kzCard"><h3><span class="no">5</span>表（線番・色・寸法などの一覧）</h3><div id="kzTbl"></div></div>
+    <div class="kzCard"><h3><span class="no">6</span>作成日・作成者</h3>
       <div class="kzRow k3"><label class="kzF">作成日<input type="date" data-k="sdate" value="${esc(K.f.sdate||"")}"></label>${kzIn("author","作成者","名前")}${kzIn("no","No.","")}</div>
       <details><summary class="kzHint" style="cursor:pointer">改定履歴（3行まで）</summary><div id="kzRevs"></div><button class="sm" id="kzRevAdd">＋ 改定を追加</button></details></div>`;
   // 入力
@@ -6077,7 +6084,7 @@ function kzEdit(){
   $("#kzAiGo").onclick=()=>kzGo("ai");
   if(kz){ $("#kzKouka").onclick=()=>{ const t=kzEffText(); if(!t) return alert("先に改善前・改善後の作業時間（分・秒）を入れてください");
       if(K.f.kouka.trim()&&!confirm("今の改善効果の文を置き換えますか？")) return; K.f.kouka=t; kzPersist(); kzEdit(); }; }
-  else { kzItemsUI(); kzRevsUI(); $$("[data-addit]").forEach(b=>b.onclick=()=>{ K.items.push({m:b.dataset.addit,t:""}); kzPersist(); kzItemsUI(true); }); }
+  else { kzItemsUI(); kzTblUI(); kzRevsUI(); $$("[data-addit]").forEach(b=>b.onclick=()=>{ K.items.push({m:b.dataset.addit,t:""}); kzPersist(); kzItemsUI(true); }); }
 }
 function kzItemsUI(focusLast){ const box=$("#kzItems"); if(!box) return;
   box.innerHTML=KZ.items.map((it,i)=>`<div class="r"><select data-im="${i}">${Object.keys(KZ_MARK).map(m=>`<option value="${m}"${it.m===m?" selected":""}>${m}${KZ_MARK[m]}</option>`).join("")}</select>
@@ -6087,6 +6094,64 @@ function kzItemsUI(focusLast){ const box=$("#kzItems"); if(!box) return;
   $$("[data-ix]",box).forEach(b=>b.onclick=()=>{ KZ.items.splice(+b.dataset.ix,1); kzPersist(); kzItemsUI(); });
   $$("[data-iu]",box).forEach(b=>b.onclick=()=>{ const i=+b.dataset.iu; if(i>0){ [KZ.items[i-1],KZ.items[i]]=[KZ.items[i],KZ.items[i-1]]; kzPersist(); kzItemsUI(); } });
   if(focusLast){ const t=$$("[data-it]",box).pop(); if(t) t.focus(); }
+}
+/* ---------- 表（線番・色・寸法などの一覧）。シートではポイントの下に入る ---------- */
+const KZ_TB_MAXC=8, KZ_TB_MAXR=14;
+/* 表をきれいにする：空の行を外し、列の数をそろえる（8列・14行まで）。中身が無ければ null */
+function kzTblNorm(t){ if(!t||typeof t!=="object") return null;
+  const cell=v=>String(v==null?"":v).replace(/\s*\n\s*/g," ").trim();
+  let head=Array.isArray(t.head)?t.head.map(cell):[], rows=(Array.isArray(t.rows)?t.rows:[]).filter(Array.isArray).map(r=>r.map(cell)).filter(r=>r.some(x=>x));
+  const nc=Math.min(KZ_TB_MAXC,Math.max(0,head.length,...rows.map(r=>r.length))); if(!nc) return null;
+  const pad=r=>[...Array(nc)].map((_,j)=>r[j]||"");
+  head=pad(head); rows=rows.slice(0,KZ_TB_MAXR).map(pad);
+  if(!head.some(x=>x)&&!rows.length) return null;
+  return {head,rows}; }
+const kzTblStr=t=>{ t=kzTblNorm(t); return t?[t.head].concat(t.rows).map(r=>r.join(" | ")).join("\n"):""; };
+/* シートに描く行（見出しが空なら見出し行は描かない） */
+function kzTblOut(K){ const t=kzTblNorm(K.table); if(!t) return null; const hd=t.head.some(x=>x), R=(hd?[t.head]:[]).concat(t.rows);
+  return R.length?{R,hd,nc:t.head.length}:null; }
+/* 表の列を、枠の中の C〜J 列に割り当てる（文字の多い列を広く）。s・e は0始まりの列（eは含まない） */
+function kzTblCols(T,D){ const c0=2, n=8, nc=T.nc;
+  const need=[...Array(nc)].map((_,j)=>Math.max(2,...T.R.map(r=>kzVW(r[j])))+1), nt=need.reduce((a,b)=>a+b,0);
+  const cum=[0]; for(let i=0;i<n;i++) cum.push(cum[i]+kzColPx(D.cols[c0+i])); const tot=cum[n];
+  const B=[0]; let acc=0;
+  for(let j=0;j<nc-1;j++){ acc+=need[j]; const tgt=acc/nt*tot; let best=B[j]+1, bd=1e9;
+    for(let k=B[j]+1;k<=n-(nc-1-j);k++){ const d=Math.abs(cum[k]-tgt); if(d<bd){ bd=d; best=k; } } B.push(best); }
+  B.push(n);
+  return [...Array(nc)].map((_,j)=>({s:c0+B[j],e:c0+B[j+1],w:cum[B[j+1]]-cum[B[j]]})); }
+/* 表の文字の大きさ：どのマスも1行に入る大きさ（11pt→7pt） */
+function kzTblPt(T,C){ let pt=11; T.R.forEach(r=>r.forEach((v,j)=>{ if(v) pt=Math.min(pt,kzFit1(v,C[j].w-10,11,7)); })); return pt; }
+/* Excelからコピーした表（タブ区切り）などを読む。1行目を見出しに */
+function kzTblParse(txt){ const L=String(txt||"").replace(/\r/g,"").split("\n").filter(l=>l.trim());
+  if(!L.length) return null;
+  const sp=L.some(l=>l.includes("\t"))?"\t":L.some(l=>l.includes("|"))?"|":L.some(l=>l.includes(","))?",":/\s+/;
+  let R=L.map(l=>{ let a=l.split(sp); if(sp==="|"){ if(!a[0].trim()) a.shift(); if(a.length&&!a[a.length-1].trim()) a.pop(); } return a.map(x=>x.trim()); })
+    .filter(r=>!r.every(x=>/^:?-{2,}:?$/.test(x)||!x));      // マークダウンの区切り行（|---|）は外す
+  if(!R.length) return null;
+  return kzTblNorm({head:R[0],rows:R.slice(1)}); }
+function kzTblUI(){ const box=$("#kzTbl"); if(!box) return; const t=KZ.table;
+  const pasteUI=`<div id="kzTbPaste" hidden style="margin-top:8px"><p class="kzHint">Excelで表の範囲をコピーして、下に貼り付けてください（1行目が見出しになります）。</p>
+    <textarea id="kzTbTxt" rows="4" style="width:100%;box-sizing:border-box;font-size:15px" placeholder="例：センサー	青	青白"></textarea><button class="sm primary" id="kzTbRead" style="margin-top:6px">表にする</button></div>`;
+  if(!t){ box.innerHTML=`<p class="kzHint">センサーごとの線番と色、部品ごとの寸法など、一覧で見せたい物は表にできます。シートではポイントの下に入ります。AIの下書きでも、必要なら表を作ります。</p>
+      <div class="kzPhOps"><button class="sm" id="kzTbNew">＋ 表を作る</button><button class="sm" id="kzTbPasteB">📋 Excelの表を貼り付ける</button></div>${pasteUI}`; }
+  else{ const nc=t.head.length, inp=(k,v)=>`<td><input data-tb="${k}" value="${esc(v||"")}"></td>`;
+    box.innerHTML=`<div class="kzTb"><table><tr class="hd">${t.head.map((v,j)=>inp("h|"+j,v)).join("")}</tr>${t.rows.map((r,i)=>`<tr>${r.map((v,j)=>inp(i+"|"+j,v)).join("")}</tr>`).join("")}</table></div>
+      <p class="kzHint" style="margin:4px 0 0">1行目（色付き）は見出しです。空の行はシートに出ません。</p>
+      <div class="kzPhOps"><button class="sm" data-tbo="r+">＋ 行</button><button class="sm" data-tbo="r-"${t.rows.length>1?"":" disabled"}>－ 行</button><button class="sm" data-tbo="c+"${nc<KZ_TB_MAXC?"":" disabled"}>＋ 列</button><button class="sm" data-tbo="c-"${nc>1?"":" disabled"}>－ 列</button><button class="sm" id="kzTbPasteB">📋 貼り付け</button><button class="sm" data-tbo="del">🗑 表を消す</button></div>${pasteUI}`;
+    $$("[data-tb]",box).forEach(el=>el.oninput=()=>{ const [i,j]=el.dataset.tb.split("|"); if(i==="h") t.head[+j]=el.value; else t.rows[+i][+j]=el.value; kzPersist(); });
+    $$("[data-tbo]",box).forEach(b=>b.onclick=()=>{ const a=b.dataset.tbo, n=t.head.length;
+      if(a==="r+"){ if(t.rows.length>=KZ_TB_MAXR) return alert(`表は${KZ_TB_MAXR}行までです`); t.rows.push(Array(n).fill("")); }
+      if(a==="r-"){ const last=t.rows[t.rows.length-1]; if(last.some(x=>x)&&!confirm("いちばん下の行を消しますか？")) return; t.rows.pop(); }
+      if(a==="c+"){ t.head.push(""); t.rows.forEach(r=>r.push("")); }
+      if(a==="c-"){ if((t.head[n-1]||t.rows.some(r=>r[n-1]))&&!confirm("いちばん右の列を消しますか？")) return; t.head.pop(); t.rows.forEach(r=>r.pop()); }
+      if(a==="del"){ if(!confirm("表を消しますか？")) return; KZ.table=null; }
+      kzPersist(); kzTblUI(); }); }
+  const nb=$("#kzTbNew"); if(nb) nb.onclick=()=>{ KZ.table={head:["","",""],rows:[["","",""],["","",""],["","",""]]}; kzPersist(); kzTblUI(); const f=$("[data-tb]",box); if(f) f.focus(); };
+  $("#kzTbPasteB").onclick=()=>{ const pa=$("#kzTbPaste"); pa.hidden=!pa.hidden; if(!pa.hidden) $("#kzTbTxt").focus(); };
+  $("#kzTbRead").onclick=()=>{ const nt=kzTblParse($("#kzTbTxt").value); if(!nt) return alert("表を読み取れませんでした");
+    if(KZ.table&&kzTblStr(KZ.table)&&!confirm("今の表を、貼り付けた表に置き換えますか？")) return;
+    if(nt.rows.length===0) nt.rows.push(Array(nt.head.length).fill(""));
+    KZ.table=nt; kzPersist(); kzTblUI(); };
 }
 function kzRevsUI(){ const box=$("#kzRevs"); if(!box) return;
   box.innerHTML=KZ.revs.map((r,i)=>`<div class="kzRow k3" style="margin-top:8px"><label class="kzF">改定日<input type="date" data-rv="${i}|d" value="${esc(r.d||"")}"></label><label class="kzF">改定内容<input data-rv="${i}|t" value="${esc(r.t||"")}"></label><label class="kzF">改定者<input data-rv="${i}|p" value="${esc(r.p||"")}"></label></div>`).join("");
@@ -6143,23 +6208,24 @@ function kzPutPhotos(wb,ws,photos,P){ photos.forEach((p,i)=>{ const id=wb.addIma
    ・文字は 14〜9pt で、写真が小さくならない範囲でいちばん大きく
    ・余った行は、写真の上・写真と文の間・文の下に分けて、上にかたよらないように */
 function kzOpPlan(K,D){ const items=K.items.filter(x=>String(x.t||"").trim()), area=kzGeo(D,1,11,5,42), np=K.photos.length, maxL=np?22:35;
+  const T=kzTblOut(K), ex=T?T.R.length+(items.length?1:0):0;      // 表の行（ポイントとの間を1行あける）
   const rowsFor=(g,bottom)=>{ let k=0; while(k<g.ry.length-1&&g.ry[k]<bottom) k++; return k; };
   const C=[];
-  for(const pt of [13,12,11,10,9]){ const lines=kzOpLinesAt(items,area.W,pt), n=lines.L.length; if(n>maxL&&pt>9) continue;
+  for(const pt of [13,12,11,10,9]){ const lines=kzOpLinesAt(items,area.W,pt), n=lines.L.length; if(n+ex>maxL&&pt>9) continue;
     let P=[], k=0, a=0;
-    if(np){ const g=kzGeo(D,1,11,5,Math.max(8,42-n-1)); P=kzPlace(K.photos,g,10,true); k=rowsFor(g,Math.max(...P.map(x=>x.bottom))+6); a=P.reduce((s,x)=>s+x.w*x.h,0); }
+    if(np){ const g=kzGeo(D,1,11,5,Math.max(8,42-n-ex-1)); P=kzPlace(K.photos,g,10,true); k=rowsFor(g,Math.max(...P.map(x=>x.bottom))+6); a=P.reduce((s,x)=>s+x.w*x.h,0); }
     C.push({pt,lines,n,k,a}); }
-  const amax=Math.max(...C.map(c=>c.a)), c=C.find(c=>c.a>=amax*.97&&c.n<=maxL)||C[C.length-1];
-  let free=Math.max(0,37-c.k-c.n-(np&&c.n?1:0));
+  const amax=Math.max(...C.map(c=>c.a)), c=C.find(c=>c.a>=amax*.97&&c.n+ex<=maxL)||C[C.length-1];
+  let free=Math.max(0,37-c.k-c.n-ex-(np&&(c.n+ex)?1:0));
   // 行に余裕があれば、ポイントとポイントの間を1行あけて読みやすく
   const ni=items.length; if(ni>1&&free>=ni-1+4){ const L=[]; c.lines.L.forEach((ln,j)=>{ if(j&&ln.i!==c.lines.L[j-1].i) L.push({m:"",t:"",i:-1}); L.push(ln); });
     c.lines={pt:c.lines.pt,L}; free-=L.length-c.n; c.n=L.length; }
-  const top=np?Math.min(3,Math.floor(free*.25)):Math.floor(free*.15), mid=np&&c.n?Math.min(3,Math.floor(free*.25)):0;
+  const top=np?Math.min(3,Math.floor(free*.25)):Math.floor(free*.15), mid=np&&(c.n+ex)?Math.min(3,Math.floor(free*.25)):0;
   let P=[], r=6+top;
-  if(np){ const g0=kzGeo(D,1,11,5,Math.max(8,42-c.n-1)), g=kzGeo(D,1,11,5,42), oy=g.ry[top]||0;
+  if(np){ const g0=kzGeo(D,1,11,5,Math.max(8,42-c.n-ex-1)), g=kzGeo(D,1,11,5,42), oy=g.ry[top]||0;
     P=kzPlace(K.photos,g,10,true,g0.H,oy); r=6+rowsFor(g,Math.max(...P.map(x=>x.bottom))+6)+mid; }
-  r=Math.max(6,Math.min(42-c.n+1,r));
-  return {P,lines:c.lines,r}; }
+  r=Math.max(6,Math.min(42-c.n-ex+1,r));
+  return {P,lines:c.lines,r,T,tr:T?r+c.n+(c.n?1:0):0}; }
 function kzB64(s){ const b=atob(s), u=new Uint8Array(b.length); for(let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u.buffer; }
 const kzOwn=c=>{ c.style=JSON.parse(JSON.stringify(c.style||{})); return c; };   // テンプレートのセルは書式を共有している → 自分の分を複製してから変える
 const kzFont=(c,sz,name)=>{ kzOwn(c); c.font=Object.assign({},c.font||{},{size:sz},name?{name}:{}); };
@@ -6184,6 +6250,15 @@ async function kzExcel(){
     lines.L.forEach(ln=>{ if(r>42) return; if(!ln.t){ r++; return; } const c=kzOwn(ws.getCell(r,2)); c.value=ln.t;
       c.font={name:"HG丸ｺﾞｼｯｸM-PRO",size:lines.pt,bold:ln.m==="●",color:{argb:ln.m==="■"?"FF1F4E9A":ln.m==="＊"?"FF9C2A00":"FF000000"}};
       c.alignment={wrapText:false,vertical:"middle",horizontal:"left",indent:1}; r++; });
+    // 表：ポイントの下。マスは C〜J 列をまとめて（結合して）使う。枠の外側（B列の左・K列の右）にはさわらない
+    if(plan.T){ const T=plan.T, C=kzTblCols(T,D), pt=kzTblPt(T,C), th={style:"thin",color:{argb:"FF000000"}};
+      T.R.forEach((row,i)=>{ const R=plan.tr+i; if(R>42) return; const hd=T.hd&&i===0;
+        C.forEach((cc,j)=>{ const a=cc.s+1, b=cc.e;
+          if(b>a) ws.mergeCells(R,a,R,b);
+          for(let x=a;x<=b;x++){ const c=ws.getCell(R,x); const bd={top:th,bottom:th}; if(x===a) bd.left=th; if(x===b) bd.right=th;
+            c.style=Object.assign(JSON.parse(JSON.stringify(c.style||{})),{border:bd},hd?{fill:{type:"pattern",pattern:"solid",fgColor:{argb:"FFE6E6E6"}}}:{}); }
+          const c=ws.getCell(R,a); c.value=row[j]||null; c.font={name:"HG丸ｺﾞｼｯｸM-PRO",size:pt,bold:hd};
+          c.alignment={wrapText:false,shrinkToFit:true,vertical:"middle",horizontal:"center"}; }); }); }
   }
   // 印刷範囲：ExcelJSは読み込んだ範囲を「$A1:$R46」の形で書き戻すので、正しい「$A$1:$R$46」になるよう指定し直す
   ws.pageSetup.printArea=K.kind==="kaizen"?"A$1:R$46":"A$1:L$46";
@@ -6225,6 +6300,9 @@ function kzViewHTML(Wv){
     h+=`<div class="t" style="left:0;top:${px(4)};width:${px(W)};text-align:center;font-size:${px(32*4/3)}">ワンポイントシート</div>`
       +box(1,2,1,3,"作業名",14,ctr)+box(2,2,6,3,f.sagyo,kzFit1(f.sagyo,G(2,7)-16,18,9),ctr)+box(7,2,7,3,"機種名",14,ctr)+box(8,2,10,3,f.kishu,kzFit1(f.kishu,G(8,11)-16,22,9),ctr)
       +box(1,4,10,41,"",12)+txt(7,4,"[＊：確認　●：ポイント　■：規格]",11)+imgs(K.photos,plan.P);
+    if(plan.T){ const T=plan.T, C=kzTblCols(T,D), pt=kzTblPt(T,C);
+      T.R.forEach((row,i)=>{ const r=plan.tr-1+i; if(r>41) return; const hd=T.hd&&i===0;
+        C.forEach((cc,j)=>{ h+=box(cc.s,r,cc.e-1,r,row[j],pt,ctr+"white-space:nowrap;"+(hd?"font-weight:bold;background:#e6e6e6;":"")); }); }); }
     plan.lines.L.forEach((ln,i)=>{ const r=plan.r-1+i; if(r>41) return; h+=txt(1,r,ln.t,plan.lines.pt,`left:${px(X[1]-X[cA]+12)};white-space:pre;line-height:${px(kzRowPx(D.rows[r]))};${ln.m==="●"?"font-weight:bold;":""}color:${ln.m==="■"?"#1f4e9a":ln.m==="＊"?"#9c2a00":"#000"}`); });
     h+=box(1,42,1,42,"改定日",12,ctr)+box(2,42,5,42,"改定内容",12,ctr)+box(6,42,6,42,"改定者",12,ctr)+box(7,42,8,42,"作成日",12,ctr)+box(9,42,9,42,"作成者",12,ctr)+box(10,42,10,42,"承認",12,ctr)
       +box(7,43,8,44,d(f.sdate),12,ctr)+box(9,43,9,44,f.author,kzFit1(f.author,G(9,10)-6,14,7),ctr)+box(10,43,10,44,"",12)+box(7,45,7,45,"No.",12,ctr)+box(8,45,10,45,f.no,12,ctr);
@@ -6250,7 +6328,9 @@ async function kzPdf(){
     for(const el of pv.children){ const r=el.getBoundingClientRect(), x=r.left-R0.left, y=r.top-R0.top;
       if(el.tagName==="IMG"){ const iw=el.naturalWidth, ih=el.naturalHeight; if(!iw) continue; const k=Math.min(r.width/iw,r.height/ih);
         g.drawImage(el,x+(r.width-iw*k)/2,y+(r.height-ih*k)/2,iw*k,ih*k); continue; }
-      if(el.classList.contains("c")){ g.strokeStyle="#000"; g.lineWidth=lw; g.strokeRect(x,y,r.width,r.height); }
+      if(el.classList.contains("c")){ const bg=getComputedStyle(el).backgroundColor;
+        if(bg&&bg!=="transparent"&&!/rgba\([^)]*,\s*0\)$/.test(bg)){ g.fillStyle=bg; g.fillRect(x,y,r.width,r.height); }
+        g.strokeStyle="#000"; g.lineWidth=lw; g.strokeRect(x,y,r.width,r.height); }
       kzDrawText(g,el,R0,r); }
     const blob=await new Promise(ok=>c.toBlob(ok,"image/jpeg",.92)); if(!blob) throw new Error("画像を作れませんでした（メモリ不足）");
     const pdf=kzPdfBlob(new Uint8Array(await blob.arrayBuffer()),c.width,c.height,land);
@@ -6301,7 +6381,7 @@ function kzPrompt(mode){
   const fmt=KZ_MARK_FMT.replace(/PH/g,ph[0]?ph[0].lab:"写真①");
   if(mode==="marks"&&ph.length){ const body=K.kind==="kaizen"
       ?`改善テーマ：${f.theme||"（空）"}\n問題点：\n${f.mondai||"（空）"}\n改善内容：\n${f.naiyo||"（空）"}\n改善効果：\n${f.kouka||"（空）"}${f.memo?`\nメモ：${f.memo}`:""}`
-      :`作業名：${f.sagyo||"（空）"}\nポイント：\n${K.items.filter(x=>x.t.trim()).map(x=>x.m+" "+x.t).join("\n")||"（空）"}${f.memo?`\nメモ：${f.memo}`:""}`;
+      :`作業名：${f.sagyo||"（空）"}\nポイント：\n${K.items.filter(x=>x.t.trim()).map(x=>x.m+" "+x.t).join("\n")||"（空）"}${kzTblStr(K.table)?`\n表：\n${kzTblStr(K.table)}`:""}${f.memo?`\nメモ：${f.memo}`:""}`;
     return `あなたは機械組立工場の「${KZ_KIND[K.kind]}」作りを手伝います。
 ${imgs}
 下のシートの文章と写真を見て、写真に入れる書き込み（言葉・丸・矢印・線）を考えてください。文章は変えません。
@@ -6343,6 +6423,8 @@ ${imgs}
 機種名：${f.kishu||"（空）"}
 ポイント：
 ${K.items.filter(x=>x.t.trim()).map(x=>x.m+" "+x.t).join("\n")||"（空）"}
+表：
+${kzTblStr(K.table)||"（なし）"}
 【メモ】
 ${f.memo||"（なし）"}
 
@@ -6352,9 +6434,14 @@ ${f.memo||"（なし）"}
    ●＝ポイント（コツ・やり方・気をつけること）　＊＝確認（作業のあとに確かめること）　■＝規格（寸法・トルク・すきまなどの数値）
 3. 1つの text は35字以内。全部で3〜7個。●を中心に、確認・規格があれば加える。
 4. 数値（寸法・トルクなど）はメモにあるものだけを使い、勝手に作らないこと。分からなければ comments に「○○の規格値を確認してください」と書く。
+5. 同じ形の情報が何件も並ぶもの（例：センサーごとの線の色と線番、部品ごとの寸法・品番）は、items に並べず table（表）にまとめる。
+   head は見出しの行、rows はデータの行（1行＝1件）。列は${KZ_TB_MAXC}列まで、行は${KZ_TB_MAXR}行まで。1マスは短く（8字くらいまで）。
+   表の中身は、メモ・写真・いま入っている内容から読み取れるものだけ。規格値を勝手に作らないのは同じ。
+   表にした内容は、items では「線番は表のとおり」のように短く触れるだけにする。表がすでに入っていれば、そのままか直す所だけ直す。
+   表にする物がなければ "table":null にする。
 ${ph.length?kzMarkRule()+"\n":""}
-5. 答えは次のJSONだけを \`\`\`json で囲んで返してください。
-{"sagyo":"","items":[{"mark":"●","text":""}]${ph.length?","+fmt:""},"comments":[""]}`;
+6. 答えは次のJSONだけを \`\`\`json で囲んで返してください。
+{"sagyo":"","items":[{"mark":"●","text":""}],"table":{"head":["",""],"rows":[["",""]]}${ph.length?","+fmt:""},"comments":[""]}`;
 }
 const kzTicks=(g,W,H)=>drawTicks(g,0,0,W,H);
 async function kzMakeImgs(){ const out=[];
@@ -6404,7 +6491,9 @@ function kzRead(t){
   else{ if(typeof d.sagyo==="string"&&d.sagyo.trim()&&d.sagyo.trim()!==K.f.sagyo.trim()) rows.push({k:"sagyo",lab:"作業名",old:K.f.sagyo,nw:d.sagyo.trim()});
     const it=(Array.isArray(d.items)?d.items:[]).map(x=>({m:KZ_MARK[x.mark]?x.mark:(/規格/.test(x.mark)?"■":/確認/.test(x.mark)?"＊":"●"),t:String(x.text||"").trim()})).filter(x=>x.t);
     const cur=K.items.filter(x=>x.t.trim()), str=L=>L.map(x=>x.m+" "+x.t).join("\n");
-    if(it.length&&str(it)!==str(cur)) rows.push({k:"items",lab:"ポイント",old:str(cur),nw:str(it),val:it}); }
+    if(it.length&&str(it)!==str(cur)) rows.push({k:"items",lab:"ポイント",old:str(cur),nw:str(it),val:it});
+    const nt=kzTblNorm(d.table);      // null・無しのときは今の表をそのまま残す
+    if(nt&&kzTblStr(nt)!==kzTblStr(K.table)) rows.push({k:"table",lab:"表",old:kzTblStr(K.table),nw:kzTblStr(nt),val:nt}); }
   const mk=kzMarks(d);
   const cm=(Array.isArray(d.comments)?d.comments:[]).map(String).filter(x=>x.trim());
   kzAI={rows,mk,cm}; $("#kzAiIn").value="";
@@ -6422,7 +6511,7 @@ async function kzMarkPreview(mk){ for(const [i,g] of mk.entries()){ try{ const c
   const im=await loadImg(g.p.data), W=im.naturalWidth, H=im.naturalHeight, q=Math.min(1,480/Math.max(W,H));
   c.width=Math.round(W*q); c.height=Math.round(H*q); const x=cv2d(c); x.scale(q,q); x.drawImage(im,0,0); kzMarkShapes(W,H,g.L).forEach(s=>drawShape(x,s)); }catch(_){} } }
 async function kzApply(){ const K=KZ, A=kzAI; if(!A) return; let n=0;
-  $$("[data-ar]").forEach(cb=>{ if(!cb.checked) return; const r=A.rows[+cb.dataset.ar]; if(r.k==="items") K.items=r.val.map(x=>({...x})); else K.f[r.k]=r.nw; n++; });
+  $$("[data-ar]").forEach(cb=>{ if(!cb.checked) return; const r=A.rows[+cb.dataset.ar]; if(r.k==="items") K.items=r.val.map(x=>({...x})); else if(r.k==="table") K.table=JSON.parse(JSON.stringify(r.val)); else K.f[r.k]=r.nw; n++; });
   for(const cb of $$("[data-am]")){ if(!cb.checked) continue; const g=A.mk[+cb.dataset.am]; if(!g) continue;
     try{ const p=g.p, re=!!(p.src&&p.ed), base=await loadImg(re?p.src:p.data), W=base.naturalWidth, H=base.naturalHeight, adj=re?p.ed.adj:{b:0,c:0};
       const shapes=(re?p.ed.shapes:[]).concat(kzMarkShapes(W,H,g.L)), cv=bakeWith(base,adj,shapes), src=re?p.src:p.data;
