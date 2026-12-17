@@ -5743,7 +5743,7 @@ const inLine=()=>/\bLine\//i.test(navigator.userAgent);
    （ホーム画面から起動したアプリだと確認も出ない → アプリを開き直すまで保存できない）。
    → そういう時は「端末に保存する」ボタンを出して、押してもらった瞬間にダウンロードする */
 let _dlN=0;
-const APP_VER="95b59308", verTxt=()=>APP_VER.startsWith("__")?"開発版":"版 "+APP_VER;
+const APP_VER="d113af58", verTxt=()=>APP_VER.startsWith("__")?"開発版":"版 "+APP_VER;
 const isAndroid=()=>/Android/i.test(navigator.userAgent);
 function download(blob,name){
   const late=Date.now()-_lastTap>2500;
@@ -6002,7 +6002,7 @@ async function kzList(){
   const idx=(await kzIndex()).sort((a,b)=>b.updated-a.updated);
   $("#kzMain").innerHTML=`
     <button class="kzBig primary" data-new="kaizen"><i>📈</i><span><b>＋ 改善シートを作る</b><small>改善前・改善後の写真と、問題点・改善内容・改善効果</small></span></button>
-    <button class="kzBig primary" data-new="onepoint"><i>💡</i><span><b>＋ ワンポイントシートを作る</b><small>写真1〜2枚と「＊確認 ●ポイント ■規格」の箇条書き</small></span></button>
+    <button class="kzBig primary" data-new="onepoint"><i>💡</i><span><b>＋ ワンポイントシートを作る</b><small>写真（何枚でも）と「＊確認 ●ポイント ■規格」の箇条書き</small></span></button>
     <div class="kzCard"><h3>作ったシート</h3><div class="kzList">${idx.map(x=>`<div class="it"><span class="th" style="${x.photo?`background-image:url(${x.photo})`:""}"></span>
       <span class="nm"><b><span class="kzTag${x.kind==="onepoint"?" op":""}">${x.kind==="onepoint"?"ワンポイント":"改善"}</span>${esc(x.title||"（無題）")}</b><small>${(d=>`${d.getMonth()+1}/${d.getDate()} ${hm(d)}`)(new Date(x.updated))}</small></span>
       <button class="sm primary" data-op="${x.id}">開く</button><button class="sm" data-del="${x.id}">🗑</button></div>`).join("")||`<p class="kzHint">まだありません</p>`}</div>
@@ -6017,8 +6017,8 @@ async function kzList(){
 const kzTm=(k,lab)=>`<div class="kzF">${lab}<div class="kzTm"><input data-k="${k}" size="4" inputmode="decimal" value="${esc(KZ.f[k]||"")}" placeholder="0"><span>分</span><input data-k="${k}s" size="4" inputmode="decimal" value="${esc(KZ.f[k+"s"]||"")}" placeholder="0"><span>秒</span></div></div>`;
 const kzIn=(k,lab,ph,area)=>`<label class="kzF">${lab}${area?`<textarea data-k="${k}" placeholder="${ph||""}" rows="${area}">${esc(KZ.f[k]||"")}</textarea>`:`<input data-k="${k}" value="${esc(KZ.f[k]||"")}" placeholder="${ph||""}">`}</label>`;
 function kzPhotos(key,lab,max){ const L=KZ[key];
-  return `<div class="kzPh" data-ph="${key}">${L.map((p,j)=>`<div class="p${kzPhSel&&kzPhSel.k===key&&kzPhSel.j===j?" sel":""}" data-pj="${j}"><img src="${p.data}"><span class="lb">${lab}${"①②③④"[j]}</span></div>`).join("")}
-    ${L.length<max?`<label class="add">📷 写真を追加<br><small>（${max}枚まで）</small><input type="file" accept="image/*" multiple hidden data-addph="${key}"></label>`:""}</div>
+  return `<div class="kzPh" data-ph="${key}">${L.map((p,j)=>`<div class="p${kzPhSel&&kzPhSel.k===key&&kzPhSel.j===j?" sel":""}" data-pj="${j}"><img src="${p.data}"><span class="lb">${lab}${circled(j+1)}</span></div>`).join("")}
+    ${L.length<max?`<label class="add">📷 写真を追加<br><small>${max>=99?(L.length?`（今 ${L.length}枚）`:"（何枚でも）"):`（${max}枚まで）`}</small><input type="file" accept="image/*" multiple hidden data-addph="${key}"></label>`:""}</div>
     ${kzPhSel&&kzPhSel.k===key?`<div class="kzPhOps"><button class="sm primary" data-pe="edit">✏️ 書き込み（矢印・文字・丸・手書き）</button><button class="sm" data-pe="left">◀</button><button class="sm" data-pe="right">▶</button><button class="sm" data-pe="del">🗑 外す</button></div>`:""}`; }
 /* 作業時間：分（tb/ta）＋秒（tbs/tas）。秒だけ・分だけでもよい。中では秒にそろえて計算する */
 function kzSec(m,s){ const M=parseFloat(m), S=parseFloat(s); if(!(M>=0)&&!(S>=0)) return NaN; return Math.round(((M>=0?M:0)*60+(S>=0?S:0))*10)/10; }
@@ -6053,7 +6053,7 @@ function kzEdit(){
     <div class="kzCard"><h3><span class="no">1</span>作業名・機種名</h3>
       <div class="kzRow">${kzIn("sagyo","作業名","例：ボールねじの挿入")}${kzIn("kishu","機種名","例：○○○")}</div></div>
     <div class="kzCard"><h3><span class="no">2</span>写真</h3>
-      <p class="kzHint">1〜2枚がおすすめです。タップすると矢印・丸・文字・手書きで書き込めます。</p>${kzPhotos("photos","写真",3)}</div>
+      <p class="kzHint">何枚でも入れられます。枚数に合わせて、枠に収まる大きさに自動で並べます（多いほど1枚は小さくなるので、6枚くらいまでがおすすめ）。タップすると矢印・丸・文字・手書きで書き込めます。</p>${kzPhotos("photos","写真",99)}</div>
     <div class="kzCard"><h3><span class="no">3</span>メモ</h3>
       ${kzIn("memo","AIへのメモ（箇条書き・話し言葉でOK）","例：ねじ部をぶつけやすいので反対側から入れる。軸端はベアリングの内輪にまっすぐ。回して重さを確認。",4)}
       <button class="kzBig primary" id="kzAiGo"><i>🤖</i><span><b>AIに下書きしてもらう</b><small>写真とメモから、作業名と「＊確認 ●ポイント ■規格」を作ります</small></span></button></div>
@@ -6070,7 +6070,7 @@ function kzEdit(){
     if(/^t[ab]s?$/.test(el.dataset.k)){ const e=$("#kzEff"); e.innerHTML=kzEff(); e.hidden=!kzEff(); }
     kzPersist(); });
   // 写真
-  $$("[data-addph]",$("#kzMain")).forEach(inp=>inp.onchange=async()=>{ const key=inp.dataset.addph, max=key==="photos"?3:4;
+  $$("[data-addph]",$("#kzMain")).forEach(inp=>inp.onchange=async()=>{ const key=inp.dataset.addph, max=key==="photos"?99:4;
     for(const f of [...inp.files].filter(f=>f.type.startsWith("image/"))){ if(K[key].length>=max) break; try{ K[key].push(await fileToPhoto(f)); }catch(_){} }
     kzPersist(); kzEdit(); });
   $$("[data-pj]",$("#kzMain")).forEach(el=>el.onclick=()=>{ const key=el.closest("[data-ph]").dataset.ph, j=+el.dataset.pj;
@@ -6365,7 +6365,7 @@ function kzPdfBlob(jpg,iw,ih,land){
   return new Blob(parts,{type:"application/pdf"});
 }
 /* ---------- AIに下書きしてもらう ---------- */
-function kzAiPhotos(){ const K=KZ; return K.kind==="kaizen"?K.before.map((p,j)=>({p,lab:"改善前"+"①②③④"[j]})).concat(K.after.map((p,j)=>({p,lab:"改善後"+"①②③④"[j]}))):K.photos.map((p,j)=>({p,lab:"写真"+"①②③"[j]})); }
+function kzAiPhotos(){ const K=KZ; return K.kind==="kaizen"?K.before.map((p,j)=>({p,lab:"改善前"+"①②③④"[j]})).concat(K.after.map((p,j)=>({p,lab:"改善後"+"①②③④"[j]}))):K.photos.map((p,j)=>({p,lab:"写真"+circled(j+1)})); }
 /* 写真への書き込み（言葉・丸・矢印・線）をAIに頼むときの決まり */
 function kzMarkRule(){ const kz=KZ.kind==="kaizen";
   return `【写真への書き込み（marks）】
@@ -6414,7 +6414,7 @@ ${f.memo||"（なし）"}
 ${ph.length?kzMarkRule()+"\n":""}
 5. 答えは次のJSONだけを \`\`\`json で囲んで返してください。
 {"theme":"","mondai":"","naiyo":"","kouka":""${ph.length?","+fmt:""},"comments":[""]}`;
-  return `あなたは機械組立工場の「ワンポイントシート」作りを手伝います。ワンポイントシートは、作業のコツや注意点を写真1〜2枚と短い箇条書きで伝える1枚のシートです。
+  return `あなたは機械組立工場の「ワンポイントシート」作りを手伝います。ワンポイントシートは、作業のコツや注意点を写真と短い箇条書きで伝える1枚のシートです。
 ${imgs}
 下のメモと写真から、下書きを作ってください。
 
