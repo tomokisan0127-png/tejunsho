@@ -5658,8 +5658,8 @@ async function exportXlsxRun(){
       const steps=sh.steps||[], num=sh.startNum||1;
       const ws=wb.addWorksheet(sh.label,{
         pageSetup:{paperSize:9,orientation:"portrait",fitToPage:true,fitToWidth:1,fitToHeight:1,horizontalCentered:true,verticalCentered:true,
-          margins:{left:0.2,right:0.2,top:0.25,bottom:0.25,header:0.1,footer:0.1},printArea:"A1:AY61"},      // A4いっぱいに（余白5〜6mm）
-        views:[{showGridLines:false,zoomScale:85}],
+          margins:{left:0.2,right:0.2,top:0.25,bottom:0.25,header:0.1,footer:0.1},printArea:"A$1:AY$61"},      // A4いっぱいに（余白5〜6mm）
+        views:[{showGridLines:false,style:"pageBreakPreview",zoomScale:85,zoomScaleNormal:85}],      // 開いたら「改ページプレビュー」で、印刷範囲（様式の枠）だけが見える
         properties:{defaultRowHeight:14}
       });
       for(let c=1;c<=NCOL;c++) ws.getColumn(c).width=COLW;
@@ -5722,7 +5722,7 @@ async function exportXlsxRun(){
 }
 /* 補材リスト（ボルト・ワッシャの集計と、どの工程で使っているか） */
 function addHozaiSheet(wb){
-  const ws=wb.addWorksheet("補材リスト",{pageSetup:{paperSize:9,orientation:"portrait",fitToPage:true,fitToWidth:1,fitToHeight:0},views:[{showGridLines:false}]});
+  const ws=wb.addWorksheet("補材リスト",{pageSetup:{paperSize:9,orientation:"portrait",fitToPage:true,fitToWidth:1,fitToHeight:0,horizontalCentered:true},views:[{showGridLines:false,style:"pageBreakPreview",zoomScale:100,zoomScaleNormal:100}]});
   const F=(sz,o={})=>Object.assign({name:FONT,size:sz,family:3,charset:128},o), bd={top:{style:"thin"},bottom:{style:"thin"},left:{style:"thin"},right:{style:"thin"}};
   ws.columns=[{width:22},{width:9},{width:14},{width:26},{width:22}];
   ws.mergeCells(1,1,1,5); const t=ws.getCell(1,1); t.value=`${S.meta.name||""}${S.meta.model?"（"+S.meta.model+"）":""}　補材リスト`; t.font=F(14,{bold:true});
@@ -5735,6 +5735,7 @@ function addHozaiSheet(wb){
     [h.name,Number(hozaiText.qtyOf(h))||hozaiText.qtyOf(h),h.b?"風船"+h.b:"",used.join(""),used.length?"":"工程に記載なし"].forEach((v,j)=>{
       const c=ws.getCell(r,j+1); c.value=v; c.font=F(10,j===4?{color:{argb:"FFC00000"}}:{}); c.border=bd; c.alignment={horizontal:j===1?"right":"left",vertical:"middle"}; });
   });
+  ws.pageSetup.printArea=`A$1:E$${Math.max(4,4+H.length)}`;      // 表の終わりまで
 }
 const inLine=()=>/\bLine\//i.test(navigator.userAgent);
 /* iPhoneは「共有」→「"ファイル"に保存」。古いiOSでは共有が失敗したり、失敗のあとのダウンロードが（タップ扱いでないため）黙って止まることがあるので、
@@ -5743,7 +5744,7 @@ const inLine=()=>/\bLine\//i.test(navigator.userAgent);
    （ホーム画面から起動したアプリだと確認も出ない → アプリを開き直すまで保存できない）。
    → そういう時は「端末に保存する」ボタンを出して、押してもらった瞬間にダウンロードする */
 let _dlN=0;
-const APP_VER="d113af58", verTxt=()=>APP_VER.startsWith("__")?"開発版":"版 "+APP_VER;
+const APP_VER="88ae6c3e", verTxt=()=>APP_VER.startsWith("__")?"開発版":"版 "+APP_VER;
 const isAndroid=()=>/Android/i.test(navigator.userAgent);
 function download(blob,name){
   const late=Date.now()-_lastTap>2500;
@@ -6262,6 +6263,10 @@ async function kzExcel(){
   }
   // 印刷範囲：ExcelJSは読み込んだ範囲を「$A1:$R46」の形で書き戻すので、正しい「$A$1:$R$46」になるよう指定し直す
   ws.pageSetup.printArea=K.kind==="kaizen"?"A$1:R$46":"A$1:L$46";
+  // 開いたら「改ページプレビュー」で、印刷範囲（様式の枠）だけが見える。A4 1枚に収める
+  Object.assign(ws.pageSetup,{paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:1});
+  { const v=(ws.views&&ws.views[0])||{}; const z=v.zoomScale&&v.zoomScale!==100?v.zoomScale:(K.kind==="kaizen"?85:100);
+    ws.views=[Object.assign({},v,{state:v.state==="frozen"?"frozen":"normal",style:"pageBreakPreview",zoomScale:z,zoomScaleNormal:z,showGridLines:false})]; }
   // ExcelJSはシート設定を「ページ設定→アウトライン」の順で書くが、Excelは逆順しか受け付けない（修復エラーになる）。アウトライン設定は既定値なので消す
   if(ws.properties) delete ws.properties.outlineProperties;
   const buf=await wb.xlsx.writeBuffer(); const name=`${KZ_KIND[K.kind]}_${kzTitle(K)}.xlsx`.replace(/[\\/:*?"<>|]/g,"_");
